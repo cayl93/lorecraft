@@ -175,7 +175,9 @@
   const user = Object.freeze({ can: async quoi => (quoi === "data.write" ? estMJ() : false) });
 
   // ---------- images et fichiers ----------
-  const blobUrl = id => `${SB_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(id)}`;
+  // Images venues de la version Claude : servies par GitHub Pages (dossier blobs/).
+  const ANCIENNES = window.LORECRAFT_BLOBS || {};
+  const blobUrl = id => ANCIENNES[id] ? `blobs/${id}.${ANCIENNES[id]}` : `${SB_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(id)}`;
   function nouvelIdFichier() { const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, "0")).join(""); }
   const assets = Object.freeze({
     upload: async (fichier, idForce) => {

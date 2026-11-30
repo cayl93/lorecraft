@@ -1,5 +1,5 @@
 // Service worker de Lorecraft : l'app s'ouvre même hors ligne (les données restent en ligne).
-const CACHE = "lorecraft-v1";
+const CACHE = "lorecraft-v2";
 const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -13,7 +13,7 @@ self.addEventListener("fetch", e => {
   const u = new URL(r.url);
   // Données et connexion Supabase : toujours en direct.
   if (u.hostname.endsWith("supabase.co") && !u.pathname.startsWith("/storage/v1/object/public/")) return;
-  const images = u.pathname.startsWith("/storage/v1/object/public/");
+  const images = u.pathname.startsWith("/storage/v1/object/public/") || (u.pathname.includes("/blobs/") && !u.pathname.endsWith(".js"));
   const externe = u.origin !== location.origin;
   if (images || externe) {
     // Images, polices et bibliothèque : cache d'abord.
