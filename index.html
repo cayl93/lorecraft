@@ -3450,7 +3450,7 @@ function liste(c, type) {
     let rangee = g;
     if (type === "pj" && e.fiche && window.LC_PERSO) {
       rangee = el("div", { class: "fiche-rangee" }, g);
-      setTimeout(() => { const fb = bouton(rangee, "Fiche", () => LC_PERSO.ficheModal(e), "btn lancer-direct"); fb.title = "Fiche complète créée par le joueur"; fb.setAttribute("aria-label", "Fiche complète de " + nomEl(e)); }, 0);
+      setTimeout(() => { const fb = bouton(rangee, "Fiche", () => LC_PERSO.ficheModal(e, CH(`jdr/${hid}/campagnes/${cid}/pj/${e.id}`)), "btn lancer-direct"); fb.title = "Fiche complète créée par le joueur"; fb.setAttribute("aria-label", "Fiche complète de " + nomEl(e)); }, 0);
     }
     if (peutEcrire && (type === "scene" || type === "rencontre")) {
       rangee = el("div", { class: "fiche-rangee" }, g);

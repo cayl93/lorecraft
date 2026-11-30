@@ -750,15 +750,23 @@
       try { await rpc("joueur_supprimer_pj", { p_code: code(), p_id: p.id }); } catch (x) { alert("Suppression impossible."); return; }
       await chargerMes(); ETAT.vue = "accueil"; rendre();
     }, "btn");
-    dessinerFiche(c, p, false);
+    ficheAOnglets(c, p, { ecrire: F => ecrireFicheJoueur(p, F), campagne: D.info.campagne });
   }
-  function dessinerFiche(c, p, apercu) {
+  async function ecrireFicheJoueur(p, F) {
+    const { id, ...reste } = p;
+    await rpc("joueur_ecrire_pj", { p_code: code(), p_id: p.id, p_data: { ...reste, fiche: F, maj: Date.now() } });
+    p.fiche = F;
+  }
+  function dessinerFiche(c, p, apercu, onglet, ctx) {
     const F = p.fiche || {}; const ok = !!F.classe; const k = ok ? calculer(F) : null;
+    const voir = x => !onglet || onglet === x;
     const t = e("div", { class: "perso-fiche-tete" }, c);
     if (p.image) e("img", { src: LORECRAFT.blobUrl(p.image), alt: "" }, t);
     const tt = e("div", {}, t); e("h2", { text: p.nom }, tt); e("p", { class: "resume", text: `${p.classe || ""} · niveau ${p.niveau || 1}` }, tt);
     const meta = [histDe(F) && "Historique : " + histDe(F).nom, F.lignee, F.taille, F.faction, F.alignement, p.joueur && "Joué par " + p.joueur].filter(Boolean).join(" · ");
     if (meta) e("p", { class: "aide", text: meta }, tt);
+    if (k && onglet === "sorts") return dessinerSorts(c, F, k, p, ctx);
+    if (onglet === "inventaire") return dessinerInventaire(c, F, k, p, ctx);
     if (!k) { const st = e("div", { class: "perso-stats" }, c); [["CA", p.ca], ["PV", p.pvMax], ["Initiative", signe(p.init || 0)]].forEach(([a, b]) => { const d = e("div", {}, st); e("small", { text: a }, d); e("b", { text: b ?? "—" }, d); }); if (p.notes) e("div", { class: "corps", html: md(p.notes) }, c); return; }
     // Statistiques : touche une case pour voir le calcul.
     const st = e("div", { class: "perso-stats" }, c);
@@ -769,7 +777,8 @@
     if (TABLE.pv != null && TABLE.pj === p.id) e("p", { class: "resume", text: `À la table : ${TABLE.pv} / ${k.pv.v} PV` }, c);
     const ca = e("div", { class: "perso-caracs resultat" }, c);
     R.CARACS.forEach(([id, , ab]) => { const d = e("div", { class: "perso-car" + (k.sauv[id].prof ? " maitrise" : "") }, ca); e("small", { text: ab }, d); e("b", { text: k.s[id] }, d); e("span", { text: signe(k.m[id]) }, d); e("small", { class: "sv", text: "JS " + signe(k.sauv[id].v) }, d); });
-    if (!apercu) sectionJets(c, F, k, p);
+    if (!apercu && voir("jets")) sectionJets(c, F, k, p);
+    if (onglet === "jets") return;
     const b0 = bloc(c, "Détail des calculs", apercu);
     e("h4", { text: "Caractéristiques" }, b0);
     R.CARACS.forEach(([id, nom]) => e("p", { text: `${nom} : ${formule(k.detCar[id], k.s[id])} → modificateur (${k.s[id]} − 10) ÷ 2 = ${signe(k.m[id])}` }, b0));
@@ -783,7 +792,7 @@
     const ul = e("ul", { class: "perso-liste-comp" }, b1);
     R.COMPETENCES.forEach(([id, nom, car]) => { const li = e("li", { class: k.comp[id].prof ? "maitrise" : "", title: k.comp[id].f }, ul); e("span", { text: `${nom} (${CAR[car].ab})${k.comp[id].exp ? " ★" : ""}` }, li); e("b", { text: signe(k.comp[id].v) }, li); e("small", { class: "perso-mini-formule", text: k.comp[id].f }, li); });
     if (k.ress.length) { const b = bloc(c, "Ressources de classe"); k.ress.forEach(([a, v, f]) => { const p2 = e("p", {}, b); e("b", { text: `${a} : ${v}` }, p2); p2.appendChild(document.createTextNode(" — " + f)); }); }
-    if (k.sorts) {
+    if (k.sorts && !onglet) {
       const b = bloc(c, "Sorts", false);
       e("p", { class: "resume", text: `DD ${k.sorts.dd.v} · attaque ${signe(k.sorts.att.v)} · ${CAR[k.sorts.carac].nom}` + (k.sorts.empl.length ? " · emplacements : " + k.sorts.empl.map((n, i) => n ? `${n}×niv. ${i + 1}` : "").filter(Boolean).join(", ") : "") }, b);
       [["Sorts mineurs", F.mineurs], ["Sorts préparés", F.sorts]].forEach(([tit, ids]) => {
@@ -806,7 +815,7 @@
     if (F.choixClasse) { const b = bloc(c, "Autres choix de classe"); e("div", { class: "corps", html: md(F.choixClasse) }, b); }
     const oe = classeBase(F).equip.find(x => x[0] === F.equipOption);
     const eq = [oe && "Classe (" + F.equipOption + ") : " + oe[1], histDe(F) && histDe(F).equip && "Historique : " + histDe(F).equip, F.equipNotes].filter(Boolean);
-    if (eq.length) { const b = bloc(c, "Équipement"); e("div", { class: "corps", html: md(eq.join("\n\n")) }, b); }
+    if (eq.length && !onglet) { const b = bloc(c, "Équipement"); e("div", { class: "corps", html: md(eq.join("\n\n")) }, b); }
     const ident = [["Langues", F.langues], ["Apparence", F.apparence], ["Histoire et personnalité", F.histoireP], ["Note pour le MJ", F.notes]].filter(x => x[1]);
     if (ident.length) { const b = bloc(c, "Identité"); ident.forEach(([a, v]) => { e("h4", { text: a }, b); e("div", { class: "corps", html: md(v) }, b); }); }
   }
@@ -1091,6 +1100,7 @@
     return groupes.concat(etat.extras.map((x, i) => ({ ...x, extra: i + 1 })));
   }
   // Liste des jets disponibles sur la fiche.
+  const paramsAttaque = (a, k) => ({ kind: "attaque", titre: a.nom, parts: a.att ? a.att.parts : [], car: a.car, distance: a.distance || (a.sort && /\d+\s*m/.test(a.sort.portee || "") && !/^1,5/.test(a.sort.portee || "")), typeAtt: a.type, mode: a.mode, carJS: a.carJS, dd: a.dd, groupes: a.groupes, bonusDeg: a.bonusDeg, polyvalente: a.polyvalente, props: a.props, critMin: a.type === "arme" ? k.critMin : 20, typeDeg: "contondants" });
   function sectionJets(c, F, k, pj) {
     suivreTable(pj.id);
     const b = bloc(c, "🎲 Jets (avec tes vrais dés)", true);
@@ -1102,7 +1112,7 @@
     k.attaques.forEach(a => {
       const sous = a.type === "sort" ? (a.mode === "attaque" ? `attaque ${signe(a.att.v)}` : a.mode === "sauvegarde" ? `DD ${a.dd.v} (${CAR[a.carJS] ? CAR[a.carJS].ab : "?"})` : "") + (a.groupes.length ? " · " + a.groupes.map(g => `${g.n}d${g.f} ${g.type}`).join(" + ") : "")
         : `${signe(a.att.v)} · ${a.groupes.length ? a.groupes.map(g => `${g.n}d${g.f}`).join(" + ") + (somme(a.bonusDeg) ? signe(somme(a.bonusDeg)) : "") : Math.max(0, somme(a.bonusDeg))} ${a.groupes[0] ? a.groupes[0].type : "contondants"}${a.prof ? "" : " · non maîtrisée"}${a.maitrise ? " · botte " + a.maitrise : ""}`;
-      const bt = bouton(la, "", () => ouvrirJet(F, k, pj.id, { kind: "attaque", titre: a.nom, parts: a.att ? a.att.parts : [], car: a.car, distance: a.distance || (a.sort && /\d+\s*m/.test(a.sort.portee || "") && !/^1,5/.test(a.sort.portee || "")), typeAtt: a.type, mode: a.mode, carJS: a.carJS, dd: a.dd, groupes: a.groupes, bonusDeg: a.bonusDeg, polyvalente: a.polyvalente, props: a.props, critMin: a.type === "arme" ? k.critMin : 20, typeDeg: "contondants" }), "perso-jet-btn");
+      const bt = bouton(la, "", () => ouvrirJet(F, k, pj.id, paramsAttaque(a, k)), "perso-jet-btn");
       e("b", { text: a.nom }, bt); e("small", { text: sous }, bt);
     });
     e("h4", { text: "Tests de compétence" }, g1);
@@ -1118,8 +1128,217 @@
     const bi = bouton(lo, "", () => ouvrirJet(F, k, pj.id, { kind: "init", titre: "Initiative", parts: k.init.parts, car: "dex" }), "perso-jet-btn"); e("b", { text: "Initiative" }, bi); e("small", { text: signe(k.init.v) }, bi);
     const bl = bouton(lo, "", () => ouvrirJet(F, k, pj.id, { kind: "libre", titre: "Jet libre (dégâts, soins…)", groupes: [], bonusDeg: [] }), "perso-jet-btn"); e("b", { text: "Jet libre" }, bl); e("small", { text: "plusieurs types de dés" }, bl);
   }
+  // ---------- fiche à onglets : jets, sorts, inventaire, fiche complète ----------
+  const CLE_ONGLET = "lorecraft-fiche-onglet";
+  function ficheAOnglets(c, p, ctx) {
+    const F = p.fiche || {}; const k = F.classe ? calculer(F) : null;
+    const liste = [["jets", "🎲", "Jets"], ["sorts", "✨", "Sorts"], ["inventaire", "🎒", "Inventaire"], ["fiche", "📜", "Fiche"]].filter(([id]) => id !== "sorts" || (k && k.sorts));
+    if (!k) liste.splice(0, liste.length, ["inventaire", "🎒", "Inventaire"], ["fiche", "📜", "Fiche"]);
+    let actif = localStorage.getItem(CLE_ONGLET) || "jets"; if (!liste.some(x => x[0] === actif)) actif = liste[0][0];
+    const nav = e("div", { class: "perso-onglets", role: "tablist" }, c);
+    const zone = e("div", { class: "perso-onglet-corps", role: "tabpanel" }, c);
+    const dessiner = () => {
+      nav.innerHTML = "";
+      liste.forEach(([id, ic, lab]) => { const b = bouton(nav, "", () => { actif = id; try { localStorage.setItem(CLE_ONGLET, id); } catch (x) {} dessiner(); }, "perso-onglet"); e("span", { class: "ic", text: ic, "aria-hidden": "true" }, b); e("span", { text: lab }, b); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(id === actif)); });
+      zone.innerHTML = ""; dessinerFiche(zone, p, false, actif, { ...ctx, redessiner: dessiner });
+    };
+    dessiner();
+  }
+  // Sauvegarde différée (pour les clics rapides sur les emplacements ou les quantités).
+  function sauvegardeur(ctx, F, statut) {
+    let minuteur = null;
+    return () => {
+      if (!ctx || !ctx.ecrire) { if (statut) statut.textContent = "Lecture seule"; return; }
+      if (statut) statut.textContent = "Enregistrement…";
+      clearTimeout(minuteur);
+      minuteur = setTimeout(async () => { try { await ctx.ecrire(F); if (statut) statut.textContent = "Enregistré ✓"; } catch (x) { if (statut) statut.textContent = "Échec de l'enregistrement, réessaie."; } }, 700);
+    };
+  }
+
+  // ----- Sorts -----
+  const NIV_SORT = n => n ? "Niveau " + n : "Sorts mineurs (à volonté)";
+  function dessinerSorts(c, F, k, p, ctx) {
+    const S = k.sorts; const pacte = (R.CLASSES[F.classe] && R.CLASSES[F.classe].sorts || {}).type === "pacte";
+    const st = e("div", { class: "perso-stats" }, c);
+    [["DD des sorts", S.dd.v, S.dd.f], ["Attaque de sort", signe(S.att.v), S.att.f], ["Caractéristique", CAR[S.carac].nom, ""]].forEach(([a, v, f]) => { const d = e("div", { class: "perso-tuile", title: f }, st); e("small", { text: a }, d); e("b", { text: v }, d); });
+    const statut = e("p", { class: "aide perso-statut", "aria-live": "polite" }, c);
+    const sauver = sauvegardeur(ctx, F, statut);
+    F.suivi = F.suivi || {}; F.suivi.empl = F.suivi.empl || {};
+    const U = F.suivi.empl;
+    // Emplacements
+    const niveaux = S.empl.map((n, i) => [i + 1, n]).filter(x => x[1]);
+    const be = e("section", { class: "perso-empl" }, c);
+    if (niveaux.length) {
+      e("h3", { text: pacte ? "Emplacements de pacte" : "Emplacements de sorts" }, be);
+      e("p", { class: "aide", text: "Touche un emplacement pour le marquer comme utilisé ; touche-le de nouveau pour le récupérer." }, be);
+      const dessinerEmpl = () => {
+        be.querySelectorAll(".perso-empl-ligne").forEach(x => x.remove());
+        niveaux.forEach(([niv, n]) => {
+          const used = Math.min(n, Number(U[niv]) || 0);
+          const l = e("div", { class: "perso-empl-ligne" }, be);
+          e("span", { class: "perso-empl-niv", text: "Niv. " + niv }, l);
+          const g = e("div", { class: "perso-empl-pips" }, l);
+          for (let j = 0; j < n; j++) {
+            const dispo = j >= used;
+            const b = bouton(g, "", () => { U[niv] = dispo ? used + 1 : used - 1; dessinerEmpl(); sauver(); }, "perso-pip" + (dispo ? " dispo" : ""));
+            b.setAttribute("aria-label", `Niveau ${niv}, emplacement ${j + 1} : ${dispo ? "disponible" : "utilisé"}`);
+          }
+          e("small", { text: `${n - used} / ${n} disponible${n - used > 1 ? "s" : ""}` }, l);
+        });
+      };
+      dessinerEmpl();
+      const r = e("div", { class: "barre" }, be);
+      bouton(r, pacte ? "Repos court ou long : tout récupérer" : "Repos long : tout récupérer", () => { Object.keys(U).forEach(x => delete U[x]); dessinerEmpl(); sauver(); }, "btn");
+      be._redessiner = dessinerEmpl;
+    }
+    // Liste
+    const tous = (F.mineurs || []).concat(F.sorts || []).map(id => D.sortParId[id]).filter(Boolean);
+    if (!tous.length) { e("p", { class: "aide", text: "Aucun sort choisi. Utilise « Modifier / monter de niveau » pour en ajouter." }, c); return; }
+    const rech = e("input", { type: "search", class: "perso-recherche", placeholder: `Chercher parmi tes ${tous.length} sorts`, "aria-label": "Chercher un sort" }, c);
+    const zl = e("div", { class: "perso-sorts" }, c);
+    const attaqueDe = sp => k.attaques.find(a => a.sort && a.sort.id === sp.id);
+    const dessinerListe = () => {
+      zl.innerHTML = ""; const q = sansAcc(rech.value.trim());
+      const l = tous.filter(sp => !q || sansAcc(sp.nom + " " + (sp.trad || "") + " " + (sp.ecole || "")).includes(q));
+      if (!l.length) { e("p", { class: "aide", text: "Aucun sort ne correspond." }, zl); return; }
+      [...new Set(l.map(x => x.niveau))].sort((a, b) => a - b).forEach(niv => {
+        e("h3", { text: NIV_SORT(niv) }, zl);
+        l.filter(x => x.niveau === niv).forEach(sp => {
+          const d = e("details", { class: "perso-sort" }, zl);
+          const sm = e("summary", {}, d);
+          const t = e("span", { class: "perso-sort-titre" }, sm); e("b", { text: sp.nom }, t);
+          if (sp.concentration) e("span", { class: "badge", text: "C", title: "Concentration" }, t);
+          if (sp.rituel) e("span", { class: "badge", text: "R", title: "Rituel" }, t);
+          const a = attaqueDe(sp);
+          const effet = a ? [a.mode === "attaque" ? `attaque ${signe(a.att.v)}` : a.mode === "sauvegarde" ? `DD ${a.dd.v} ${CAR[a.carJS] ? CAR[a.carJS].ab : ""}` : "", a.groupes.map(g => `${g.n}d${g.f} ${g.type}`).join(" + ")].filter(Boolean).join(" · ") : "";
+          e("small", { text: [sp.temps, sp.portee, effet].filter(Boolean).join(" · ") }, sm);
+          const corps = e("div", { class: "perso-sort-corps" }, d);
+          e("p", { class: "aide", text: [sp.ecole, "Composantes : " + (sp.composantes || "—"), "Durée : " + (sp.duree || "—"), sp.trad && sp.trad !== sp.nom ? sp.trad : ""].filter(Boolean).join(" · ") }, corps);
+          e("div", { class: "corps", html: md(sp.desc || "") }, corps);
+          if (sp.superieur) e("div", { class: "corps", html: md("**Niveau supérieur.** " + sp.superieur) }, corps);
+          const r = e("div", { class: "barre" }, corps);
+          if (a) bouton(r, "🎲 Faire le jet", () => ouvrirJet(F, k, p.id, paramsAttaque(a, k)), "btn or");
+          if (niv > 0 && niveaux.length) bouton(r, "Lancer : utiliser un emplacement", () => {
+            const libre = niveaux.find(([nv, n]) => nv >= niv && (Number(U[nv]) || 0) < n);
+            if (!libre) { statut.textContent = `Plus d'emplacement de niveau ${niv} ou plus.`; return; }
+            U[libre[0]] = (Number(U[libre[0]]) || 0) + 1; be._redessiner && be._redessiner(); sauver();
+            statut.textContent = `${sp.nom} lancé avec un emplacement de niveau ${libre[0]}.`;
+          }, "btn");
+          if (window.LC_SRD) bouton(r, "Fiche complète", () => LC_SRD.ficheSort(sp), "btn");
+        });
+      });
+    };
+    rech.oninput = dessinerListe; dessinerListe();
+  }
+
+  // ----- Inventaire -----
+  const PIECES = [["pp", "Platine"], ["po", "Or"], ["pe", "Électrum"], ["pa", "Argent"], ["pc", "Cuivre"]];
+  const majuscule = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+  function objetsDuTexte(txt) {
+    const objets = [], pieces = {};
+    String(txt || "").split(/,|\s+et\s+/).map(x => x.trim().replace(/\.$/, "")).filter(Boolean).forEach(x => {
+      let m = x.match(/^(\d+)\s*(pp|po|pe|pa|pc)$/i);
+      if (m) { pieces[m[2].toLowerCase()] = (pieces[m[2].toLowerCase()] || 0) + Number(m[1]); return; }
+      m = x.match(/^(\d+)\s+(.+)$/);
+      objets.push(m ? { nom: majuscule(m[2]), qte: Number(m[1]) } : { nom: majuscule(x), qte: 1 });
+    });
+    return { objets, pieces };
+  }
+  function optionsHistorique(txt) {
+    const t = String(txt || ""); const m = t.match(/A\s*:\s*(.*?)\s*\/\s*B\s*:\s*(.*)$/);
+    return m ? { A: m[1], B: m[2] } : { A: t };
+  }
+  function dessinerInventaire(c, F, k, p, ctx) {
+    const statut = e("p", { class: "aide perso-statut", "aria-live": "polite" }, c);
+    const sauver = sauvegardeur(ctx, F, statut);
+    const lecture = !ctx || !ctx.ecrire;
+    // Équipé
+    const armes = (F.armes || []).map(id => ARMES().find(a => a.id === id)).filter(Boolean);
+    if (F.armure || F.bouclier || armes.length) {
+      e("h3", { text: "Équipé" }, c);
+      const g = e("div", { class: "perso-equipe" }, c);
+      if (F.armure) { const d = e("div", { class: "perso-objet-carte" }, g); e("b", { text: NOMS_ARMURES[F.armure] || F.armure }, d); e("small", { text: k ? `Armure · CA ${k.ca.v}` : "Armure" }, d); }
+      if (F.bouclier) { const d = e("div", { class: "perso-objet-carte" }, g); e("b", { text: "Bouclier" }, d); e("small", { text: "+2 à la CA" }, d); }
+      armes.forEach(a => { const at = k && k.attaques.find(x => x.type === "arme" && x.nom === a.nom); const d = e("div", { class: "perso-objet-carte" }, g); e("b", { text: a.nom }, d); e("small", { text: [at ? "attaque " + signe(at.att.v) : "", a.de + " " + a.type, a.maitrise && (F.maitrises || []).includes(a.id) ? "botte " + a.maitrise : ""].filter(Boolean).join(" · ") }, d); });
+    }
+    // Sac
+    F.inventaire = F.inventaire || { objets: [], pieces: {} };
+    const I = F.inventaire; I.objets = I.objets || []; I.pieces = I.pieces || {};
+    e("h3", { text: "Mon sac" }, c);
+    const bp = e("div", { class: "perso-pieces" }, c);
+    PIECES.forEach(([cle, nom]) => {
+      const l = e("label", { class: "perso-piece" }, bp); e("small", { text: nom }, l);
+      const i = e("input", { type: "number", min: 0, inputmode: "numeric", value: String(Number(I.pieces[cle]) || 0), "aria-label": "Pièces de " + nom.toLowerCase() }, l);
+      e("span", { text: cle }, l);
+      if (lecture) i.disabled = true;
+      i.onchange = () => { I.pieces[cle] = Math.max(0, parseInt(i.value, 10) || 0); i.value = String(I.pieces[cle]); sauver(); };
+    });
+    const zl = e("div", { class: "perso-objets" }, c);
+    const dessinerObjets = () => {
+      zl.innerHTML = "";
+      if (!I.objets.length) e("p", { class: "aide", text: "Ton sac est vide." }, zl);
+      I.objets.forEach((o, idx) => {
+        const r = e("div", { class: "perso-objet" }, zl);
+        const n = e("input", { type: "text", value: o.nom, "aria-label": "Nom de l'objet" }, r); if (lecture) n.disabled = true;
+        n.onchange = () => { o.nom = n.value.trim() || o.nom; sauver(); };
+        if (o.equipe) e("span", { class: "badge", text: "équipé" }, r);
+        const q = e("div", { class: "perso-qte" }, r);
+        const moins = bouton(q, "−", () => { o.qte = (Number(o.qte) || 1) - 1; if (o.qte <= 0) I.objets.splice(idx, 1); dessinerObjets(); sauver(); }, "btn mini"); moins.setAttribute("aria-label", "Retirer un " + o.nom);
+        e("b", { text: String(Number(o.qte) || 1) }, q);
+        const plus = bouton(q, "+", () => { o.qte = (Number(o.qte) || 1) + 1; dessinerObjets(); sauver(); }, "btn mini"); plus.setAttribute("aria-label", "Ajouter un " + o.nom);
+        if (lecture) { moins.disabled = plus.disabled = true; }
+      });
+    };
+    dessinerObjets();
+    if (!lecture) {
+      const f = e("form", { class: "perso-ajout-objet" }, c);
+      const nn = e("input", { type: "text", placeholder: "Nouvel objet", "aria-label": "Nouvel objet", maxlength: 80 }, f);
+      const qq = e("input", { type: "number", min: 1, value: "1", inputmode: "numeric", "aria-label": "Quantité" }, f);
+      e("button", { class: "btn or", text: "Ajouter" }, f);
+      f.onsubmit = ev => { ev.preventDefault(); const nom = nn.value.trim(); if (!nom) return; const ex = I.objets.find(o => sansAcc(o.nom) === sansAcc(nom)); if (ex) ex.qte = (Number(ex.qte) || 1) + (parseInt(qq.value, 10) || 1); else I.objets.push({ id: "o" + Date.now().toString(36), nom, qte: parseInt(qq.value, 10) || 1 }); nn.value = ""; qq.value = "1"; dessinerObjets(); sauver(); };
+    }
+    // Équipement de départ
+    const cb = classeBase(F); const oe = cb && cb.equip.find(x => x[0] === F.equipOption);
+    const h = histDe(F); const oh = h && h.equip ? optionsHistorique(h.equip) : null;
+    if (oe || oh || F.equipNotes) {
+      const d = e("details", { class: "perso-bloc", open: !I.objets.length && !I.importe }, c); e("summary", { text: "Équipement de départ" }, d);
+      const b = e("div", { class: "perso-bloc-corps" }, d);
+      if (oe) e("p", { text: `Classe (${F.equipOption}) : ${oe[1]}` }, b);
+      if (oh) e("p", { text: "Historique : " + h.equip }, b);
+      if (F.equipNotes) e("p", { text: "Notes : " + F.equipNotes }, b);
+      if (!lecture) {
+        let choixH = "A";
+        if (oh && oh.B) { const s = e("select", { "aria-label": "Option d'équipement de l'historique" }, b); [["A", "Historique : option A"], ["B", "Historique : option B"]].forEach(([v, t]) => { const o = e("option", { value: v, text: t }, s); }); s.onchange = () => { choixH = s.value; }; }
+        bouton(b, I.importe ? "Ajouter de nouveau au sac" : "Mettre cet équipement dans mon sac", () => {
+          const sources = [oe && oe[1], oh && oh[choixH]].filter(Boolean).join(", ");
+          const r = objetsDuTexte(sources);
+          const nomsEquipes = new Set([...armes.map(a => sansAcc(a.nom)), F.armure && sansAcc(NOMS_ARMURES[F.armure] || ""), "bouclier"].filter(Boolean));
+          r.objets.forEach(o => { const ex = I.objets.find(x => sansAcc(x.nom) === sansAcc(o.nom)); if (ex) ex.qte = (Number(ex.qte) || 1) + o.qte; else I.objets.push({ id: "o" + Date.now().toString(36) + I.objets.length, nom: o.nom, qte: o.qte, equipe: nomsEquipes.has(sansAcc(o.nom)) || undefined }); });
+          Object.entries(r.pieces).forEach(([cle, v]) => { I.pieces[cle] = (Number(I.pieces[cle]) || 0) + v; });
+          I.importe = true; sauver(); ctx.redessiner && ctx.redessiner();
+        }, "btn or");
+      }
+    }
+    // Groupe
+    e("h3", { text: "Inventaire du groupe" }, c);
+    e("p", { class: "aide", text: "Géré par le MJ ; mis à jour en direct." }, c);
+    const zg = e("div", { class: "perso-groupe" }, c); zg.textContent = "Chargement…";
+    if (!ctx || !ctx.campagne) { zg.textContent = "Indisponible."; return; }
+    window.claude.use("db").then(db => {
+      const abo = db.doc(ctx.campagne + "/etat/inventaire").onSnapshot(d => {
+        if (!document.body.contains(zg)) { try { abo && abo(); } catch (x) {} return; }
+        const g = d.exists ? d.data() : {}; zg.innerHTML = "";
+        const pc = PIECES.filter(([cle]) => Number((g.pieces || {})[cle])).map(([cle]) => `${g.pieces[cle]} ${cle}`);
+        e("p", { class: "resume", text: pc.length ? "Bourse commune : " + pc.join(" · ") : "Bourse commune vide." }, zg);
+        const ob = g.objets || [];
+        if (!ob.length) { e("p", { class: "aide", text: "Aucun objet commun." }, zg); return; }
+        const ul = e("ul", { class: "perso-groupe-liste" }, zg);
+        ob.forEach(o => { const li = e("li", {}, ul); e("b", { text: `${Number(o.qte) || 1} × ${o.nom}` }, li); if (o.note) e("small", { text: " — " + o.note }, li); });
+      }, () => { zg.textContent = "Indisponible."; });
+    });
+  }
   // ---------- côté MJ ----------
-  async function ficheModal(p) {
+  async function ficheModal(p, chemin) {
     document.querySelectorAll(".lc-sort-fond.perso-modal").forEach(x => x.remove());
     const fond = e("div", { class: "lc-sort-fond perso-modal" }, document.body);
     const box = e("div", { class: "lc-sort", role: "dialog", "aria-modal": "true", "aria-label": p.nom || "Personnage" }, fond);
@@ -1127,7 +1346,9 @@
     fond.addEventListener("click", ev => { if (ev.target === fond) fond.remove(); });
     const c = e("div", {}, box); c.textContent = "Chargement…";
     try { await chargerMJ(); } catch (er) {}
-    c.textContent = ""; dessinerFiche(c, p, false);
+    c.textContent = "";
+    const camp = chemin ? chemin.replace(/\/pj\/[^/]+$/, "") : null;
+    ficheAOnglets(c, p, { ecrire: chemin ? async F => { await (await window.claude.use("db")).doc(chemin).set({ fiche: F, maj: Date.now() }, { merge: true }); p.fiche = F; } : null, campagne: camp });
   }
   async function sectionInvitations(parent, campagne) {
     const s = e("section", { class: "perso-invit" }, parent);
