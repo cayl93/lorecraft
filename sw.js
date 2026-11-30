@@ -1,0 +1,31 @@
+// Service worker de Lorecraft : l'app s'ouvre même hors ligne (les données restent en ligne).
+const CACHE = "lorecraft-v1";
+const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(COQUILLE)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", e => {
+  const r = e.request; if (r.method !== "GET") return;
+  const u = new URL(r.url);
+  // Données et connexion Supabase : toujours en direct.
+  if (u.hostname.endsWith("supabase.co") && !u.pathname.startsWith("/storage/v1/object/public/")) return;
+  const images = u.pathname.startsWith("/storage/v1/object/public/");
+  const externe = u.origin !== location.origin;
+  if (images || externe) {
+    // Images, polices et bibliothèque : cache d'abord.
+    e.respondWith(caches.match(r).then(c => c || fetch(r).then(res => {
+      if (res.ok || res.type === "opaque") { const cp = res.clone(); caches.open(CACHE).then(k => k.put(r, cp)); }
+      return res;
+    })));
+    return;
+  }
+  // Fichiers de l'app : réseau d'abord, pour recevoir les mises à jour.
+  e.respondWith(fetch(r).then(res => {
+    if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(k => k.put(r, cp)); }
+    return res;
+  }).catch(() => caches.match(r).then(c => c || caches.match("index.html"))));
+});
