@@ -750,7 +750,7 @@
       try { await rpc("joueur_supprimer_pj", { p_code: code(), p_id: p.id }); } catch (x) { alert("Suppression impossible."); return; }
       await chargerMes(); ETAT.vue = "accueil"; rendre();
     }, "btn");
-    ficheAOnglets(c, p, { ecrire: F => ecrireFicheJoueur(p, F), campagne: D.info.campagne });
+    ficheAOnglets(c, p, { ecrire: F => ecrireFicheJoueur(p, F), campagne: D.info.campagne, estJoueur: true });
   }
   async function ecrireFicheJoueur(p, F) {
     const { id, ...reste } = p;
@@ -767,6 +767,7 @@
     if (meta) e("p", { class: "aide", text: meta }, tt);
     if (k && onglet === "sorts") return dessinerSorts(c, F, k, p, ctx);
     if (onglet === "inventaire") return dessinerInventaire(c, F, k, p, ctx);
+    if (onglet === "memoire") return dessinerMemoire(c, p, ctx);
     if (!k) { const st = e("div", { class: "perso-stats" }, c); [["CA", p.ca], ["PV", p.pvMax], ["Initiative", signe(p.init || 0)]].forEach(([a, b]) => { const d = e("div", {}, st); e("small", { text: a }, d); e("b", { text: b ?? "—" }, d); }); if (p.notes) e("div", { class: "corps", html: md(p.notes) }, c); return; }
     // Statistiques : touche une case pour voir le calcul.
     const st = e("div", { class: "perso-stats" }, c);
@@ -1132,8 +1133,8 @@
   const CLE_ONGLET = "lorecraft-fiche-onglet";
   function ficheAOnglets(c, p, ctx) {
     const F = p.fiche || {}; const k = F.classe ? calculer(F) : null;
-    const liste = [["jets", "🎲", "Jets"], ["sorts", "✨", "Sorts"], ["inventaire", "🎒", "Inventaire"], ["fiche", "📜", "Fiche"]].filter(([id]) => id !== "sorts" || (k && k.sorts));
-    if (!k) liste.splice(0, liste.length, ["inventaire", "🎒", "Inventaire"], ["fiche", "📜", "Fiche"]);
+    const liste = [["jets", "🎲", "Jets"], ["sorts", "✨", "Sorts"], ["inventaire", "🎒", "Inventaire"], ["memoire", "🧠", "Mémoire"], ["fiche", "📜", "Fiche"]].filter(([id]) => id !== "sorts" || (k && k.sorts));
+    if (!k) liste.splice(0, liste.length, ["inventaire", "🎒", "Inventaire"], ["memoire", "🧠", "Mémoire"], ["fiche", "📜", "Fiche"]);
     let actif = localStorage.getItem(CLE_ONGLET) || "jets"; if (!liste.some(x => x[0] === actif)) actif = liste[0][0];
     const nav = e("div", { class: "perso-onglets", role: "tablist" }, c);
     const zone = e("div", { class: "perso-onglet-corps", role: "tabpanel" }, c);
@@ -1337,6 +1338,109 @@
       }, () => { zg.textContent = "Indisponible."; });
     });
   }
+  // ---------- mémoire du personnage et du joueur ----------
+  // Document privé …/campagnes/<c>/memoires/<pj> : { personnage: [entrée], joueur: [entrée] }.
+  // Entrée : { id, texte, t, auteur: "joueur" | "mj" | "seance", seance? }.
+  // Le joueur passe par joueur_lire_memoire / joueur_ecrire_memoire (il ne peut changer que ses entrées) ;
+  // le MJ lit et écrit directement (zone privée).
+  const MEM_TYPES = [["personnage", "Ce que sait le personnage", "Ce que ton personnage a appris en jeu : lieux, personnes, secrets, indices. Il ne sait que ce qu'il a vécu ou entendu dans l'histoire."], ["joueur", "Ce que le joueur sait (méta)", "Ce que toi, le joueur, sais hors du jeu : règles expliquées, informations entendues à la table que ton personnage ignore. Évite de t'en servir pour faire agir ton personnage."]];
+  const nouvelIdMem = () => "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  function accesMemoire(p, ctx) {
+    if (ctx && ctx.estJoueur) return { lire: () => rpc("joueur_lire_memoire", { p_code: code(), p_pj: p.id }), ecrire: d => rpc("joueur_ecrire_memoire", { p_code: code(), p_pj: p.id, p_data: d }), mj: false };
+    if (ctx && ctx.campagne) { const ch = ctx.campagne + "/memoires/" + p.id; return { lire: async () => { const d = await (await window.claude.use("db")).doc(ch).get(); return d.exists ? d.data() : {}; }, ecrire: async d => (await window.claude.use("db")).doc(ch).set({ ...d, pj: p.id, maj: Date.now() }), mj: true }; }
+    return null;
+  }
+  async function ajouterMemoire(campagne, pjId, quoi, texte, auteur, extra) {
+    const db = await window.claude.use("db"); const ch = campagne + "/memoires/" + pjId;
+    const d = await db.doc(ch).get(); const M = d.exists ? d.data() : {};
+    const l = Array.isArray(M[quoi]) ? M[quoi] : [];
+    l.push({ id: nouvelIdMem(), texte, t: Date.now(), auteur: auteur || "mj", ...(extra || {}) });
+    await db.doc(ch).set({ ...M, [quoi]: l, pj: pjId, maj: Date.now() });
+  }
+  const sourceMem = x => x.auteur === "mj" ? "Ajouté par le MJ" : x.auteur === "seance" ? "Séance" + (x.seance ? " du " + x.seance : "") : "";
+  async function dessinerMemoire(c, p, ctx) {
+    const acc = accesMemoire(p, ctx);
+    if (!acc) { e("p", { class: "aide", text: "Mémoire indisponible ici." }, c); return; }
+    const statut = e("p", { class: "aide perso-statut", "aria-live": "polite" }, c); statut.textContent = "Chargement…";
+    let M;
+    try { M = await acc.lire() || {}; } catch (x) { statut.textContent = "Mémoire indisponible (connexion ?)."; return; }
+    statut.textContent = "";
+    MEM_TYPES.forEach(([cle]) => { if (!Array.isArray(M[cle])) M[cle] = []; });
+    const peutModifier = x => acc.mj || (x.auteur || "joueur") === "joueur";
+    const sauver = async () => { statut.textContent = "Enregistrement…"; try { await acc.ecrire({ personnage: M.personnage, joueur: M.joueur }); statut.textContent = "Enregistré ✓"; } catch (x) { statut.textContent = "Échec de l'enregistrement, réessaie."; } };
+    if (!acc.mj) e("p", { class: "aide", text: "Privé : seuls toi et le MJ voyez cette mémoire." }, c);
+    else e("p", { class: "aide", text: "Le joueur voit cette mémoire. Ce que tu ajoutes ici, il ne peut pas l'effacer." }, c);
+    const rech = e("input", { type: "search", class: "perso-recherche", placeholder: "Chercher dans la mémoire", "aria-label": "Chercher dans la mémoire" }, c);
+    const zones = [];
+    MEM_TYPES.forEach(([cle, titre, aide]) => {
+      const s = e("section", { class: "perso-memoire " + cle }, c);
+      const h = e("h3", {}, s); h.textContent = cle === "personnage" ? `Ce que sait ${p.nom || "le personnage"}` : (acc.mj ? `Ce que sait ${p.joueur || "le joueur"} (méta)` : "Ce que je sais (méta)");
+      e("p", { class: "aide", text: acc.mj ? (cle === "personnage" ? "Ce que le personnage a appris en jeu. Il ne sait que ce qu'il a vécu ou entendu dans l'histoire." : "Ce que le joueur sait hors du jeu et que son personnage ignore.") : aide }, s);
+      const l = e("div", { class: "perso-mem-liste" }, s);
+      const f = e("form", { class: "perso-mem-ajout" }, s);
+      const ta = e("textarea", { rows: "2", maxlength: 2000, placeholder: cle === "personnage" ? "Ex. : Le prêtre Aldo cache une clé sous l'autel." : "Ex. : Le MJ a dit que la cloche est un objet maudit, mais mon personnage l'ignore.", "aria-label": "Nouvelle entrée : " + titre }, f);
+      e("button", { class: "btn or", text: "Ajouter" }, f);
+      f.onsubmit = ev => { ev.preventDefault(); const t = ta.value.trim(); if (!t) return; M[cle].push({ id: nouvelIdMem(), texte: t, t: Date.now(), auteur: acc.mj ? "mj" : "joueur" }); ta.value = ""; dessinerListes(); sauver(); };
+      zones.push([cle, l]);
+    });
+    function dessinerListes() {
+      const q = sansAcc(rech.value.trim());
+      zones.forEach(([cle, l]) => {
+        l.innerHTML = "";
+        const items = M[cle].filter(x => !q || sansAcc(x.texte).includes(q)).sort((a, b) => (b.t || 0) - (a.t || 0));
+        if (!items.length) { e("p", { class: "aide", text: q ? "Rien ne correspond." : "Rien pour l'instant." }, l); return; }
+        items.forEach(x => {
+          const d = e("div", { class: "perso-mem" + (x.auteur && x.auteur !== "joueur" ? " externe" : "") }, l);
+          const tx = e("div", { class: "perso-mem-texte", html: md(x.texte) }, d);
+          const pied = e("div", { class: "perso-mem-pied" }, d);
+          e("small", { text: [x.t ? new Date(x.t).toLocaleDateString("fr-CA", { dateStyle: "medium" }) : "", sourceMem(x)].filter(Boolean).join(" · ") }, pied);
+          if (peutModifier(x)) {
+            bouton(pied, "Modifier", () => {
+              tx.innerHTML = ""; const ed = e("textarea", { rows: "3", "aria-label": "Modifier l'entrée" }, tx); ed.value = x.texte; ed.focus();
+              const r = e("div", { class: "barre" }, tx);
+              bouton(r, "Enregistrer", () => { const v = ed.value.trim(); if (v) { x.texte = v; sauver(); } dessinerListes(); }, "btn or mini");
+              bouton(r, "Annuler", () => dessinerListes(), "btn mini");
+            }, "btn mini");
+            const sup = bouton(pied, "Supprimer", () => { if (sup.dataset.c !== "1") { sup.dataset.c = "1"; sup.textContent = "Confirmer"; return; } M[cle] = M[cle].filter(y => y !== x); dessinerListes(); sauver(); }, "btn mini");
+          }
+        });
+      });
+    }
+    rech.oninput = dessinerListes; dessinerListes();
+  }
+  // Vue MJ, page Campagne : la mémoire de tous les personnages.
+  async function sectionMemoires(parent, campagne, pjs) {
+    const s = e("section", { class: "perso-memoires-mj" }, parent);
+    e("h2", { text: "Mémoire des personnages" }, s);
+    e("p", { class: "aide", text: "Ce que chaque personnage sait en jeu, et ce que chaque joueur sait hors du jeu. Chaque joueur voit seulement sa propre mémoire." }, s);
+    if (!pjs.length) { e("p", { class: "aide", text: "Aucun personnage joueur." }, s); return; }
+    const db = await window.claude.use("db");
+    const f = e("form", { class: "perso-mem-ajout mj" }, s);
+    const qui = e("select", { "aria-label": "Personnage" }, f); e("option", { value: "*", text: "Tous les personnages" }, qui); pjs.forEach(p => e("option", { value: p.id, text: p.nom }, qui));
+    const quoi = e("select", { "aria-label": "Type de mémoire" }, f); [["personnage", "Le personnage sait"], ["joueur", "Le joueur sait (méta)"]].forEach(([v, t]) => e("option", { value: v, text: t }, quoi));
+    const ta = e("textarea", { rows: "2", maxlength: 2000, placeholder: "Ce qu'ils apprennent", "aria-label": "Nouvelle entrée de mémoire" }, f);
+    e("button", { class: "btn or", text: "Ajouter" }, f);
+    const l = e("div", { class: "perso-memoires-grille" }, s);
+    const dessiner = async () => {
+      l.textContent = "Chargement…";
+      const docs = await Promise.all(pjs.map(p => db.doc(campagne + "/memoires/" + p.id).get().then(d => d.exists ? d.data() : {}).catch(() => ({}))));
+      l.textContent = "";
+      pjs.forEach((p, i) => {
+        const M = docs[i]; const np = (M.personnage || []).length, nj = (M.joueur || []).length;
+        const d = e("details", { class: "perso-bloc" }, l);
+        e("summary", { text: `${p.nom}${p.joueur ? " (" + p.joueur + ")" : ""} · ${np} connaissance${np > 1 ? "s" : ""} · ${nj} en méta` }, d);
+        const b = e("div", { class: "perso-bloc-corps" }, d);
+        dessinerMemoire(b, p, { campagne });
+      });
+    };
+    f.onsubmit = async ev => {
+      ev.preventDefault(); const t = ta.value.trim(); if (!t) return;
+      const cibles = qui.value === "*" ? pjs.map(p => p.id) : [qui.value];
+      for (const id of cibles) await ajouterMemoire(campagne, id, quoi.value, t, "mj");
+      ta.value = ""; dessiner();
+    };
+    dessiner();
+  }
   // ---------- côté MJ ----------
   async function ficheModal(p, chemin) {
     document.querySelectorAll(".lc-sort-fond.perso-modal").forEach(x => x.remove());
@@ -1383,5 +1487,5 @@
     dessiner();
   }
 
-  window.LC_PERSO = { afficher, ficheModal, sectionInvitations, calculer, code };
+  window.LC_PERSO = { afficher, ficheModal, sectionInvitations, sectionMemoires, ajouterMemoire, calculer, code };
 })();

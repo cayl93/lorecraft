@@ -183,8 +183,8 @@
   }
 
   // ---------- révision par le MJ ----------
-  const LIB_TYPES = { journal: "Journal", quete: "Quête", inventaire_objet: "Inventaire", inventaire_pieces: "Argent", renommee: "Renommée", note_campagne: "Notes de campagne", pnj: "PNJ", autre: "Autre" };
-  const APPLICABLE = new Set(["journal", "quete", "inventaire_objet", "inventaire_pieces", "renommee", "note_campagne"]);
+  const LIB_TYPES = { journal: "Journal", quete: "Quête", inventaire_objet: "Inventaire", inventaire_pieces: "Argent", renommee: "Renommée", note_campagne: "Notes de campagne", memoire: "Mémoire", pnj: "PNJ", autre: "Autre" };
+  const APPLICABLE = new Set(["journal", "quete", "inventaire_objet", "inventaire_pieces", "renommee", "note_campagne", "memoire"]);
   function revision(x, ctx) {
     const A = x.analyse; const fait = new Set(A.appliques || []); const vus = new Set(A.vus || []);
     document.querySelectorAll(".seance-fond").forEach(n => n.remove());
@@ -267,7 +267,7 @@
         if (faitsLore.length) { await ctx.appliquer.note("**Histoire et lore (séance du " + new Date(x.debut).toLocaleDateString("fr-CA") + ")**\n\n" + faitsLore.map(L => "- " + L.texte).join("\n")); faitsLore.forEach(L => faits.push(L.id)); }
         const entrees = (A.journal || []).map((t, i) => ["j" + i, t]).filter(([id]) => choix[id] && choix[id].checked && !choix[id].disabled);
         if (entrees.length) { await ctx.appliquer.journal(entrees.map(([, t]) => t)); entrees.forEach(([id]) => faits.push(id)); }
-        for (const p of ps) { if (!choix[p.id] || !choix[p.id].checked || choix[p.id].disabled) continue; await appliquerProp(p, ctx); faits.push(p.id); }
+        for (const p of ps) { if (!choix[p.id] || !choix[p.id].checked || choix[p.id].disabled) continue; await appliquerProp(p, ctx, x); faits.push(p.id); }
       } catch (er) { msg.textContent = "Erreur : " + (er.message || er); return; }
       faits.forEach(f => fait.add(f)); await enregistrer();
       msg.textContent = `${faits.length} mise${faits.length > 1 ? "s" : ""} à jour appliquée${faits.length > 1 ? "s" : ""} ✓`;
@@ -283,9 +283,10 @@
     if (p.type === "inventaire_pieces") return ["pp", "po", "pe", "pa", "pc"].some(k => Number(d[k]));
     if (p.type === "renommee") return !!d.factionId && Number(d.delta) && ctx.factions().some(f => f.id === d.factionId);
     if (p.type === "note_campagne" || p.type === "journal") return !!(d.texte || p.description);
+    if (p.type === "memoire") return !!ctx.appliquer.memoire && !!(d.texte || p.description) && (d.pjId === "groupe" || (ctx.pjs ? ctx.pjs() : []).some(x => x.id === d.pjId));
     return false;
   }
-  async function appliquerProp(p, ctx) {
+  async function appliquerProp(p, ctx, x) {
     const d = p.details || {};
     if (p.type === "journal") return ctx.appliquer.journal([d.texte || p.description]);
     if (p.type === "note_campagne") return ctx.appliquer.note(d.texte || p.description);
@@ -293,6 +294,12 @@
     if (p.type === "inventaire_objet") return ctx.appliquer.objet(d.nom, Math.max(1, Number(d.qte) || 1), d.action === "retrait" ? "retrait" : "ajout");
     if (p.type === "inventaire_pieces") return ctx.appliquer.pieces(Object.fromEntries(["pp", "po", "pe", "pa", "pc"].map(k => [k, Number(d[k]) || 0])));
     if (p.type === "renommee") return ctx.appliquer.renommee(d.pjId || "groupe", d.factionId, Number(d.delta));
+    if (p.type === "memoire") {
+      const presents = x && x.table && x.table.joueurs ? x.table.joueurs.map(j => j.pjId).filter(Boolean) : [];
+      const cibles = d.pjId === "groupe" ? (presents.length ? presents : (ctx.pjs ? ctx.pjs().map(q => q.id) : [])) : [d.pjId];
+      const date = x ? new Date(x.debut).toLocaleDateString("fr-CA") : "";
+      for (const id of cibles) await ctx.appliquer.memoire(id, d.quoi, d.texte || p.description, date);
+    }
   }
 
   window.LC_SEANCE = { section, demarrer, arreter, etat: () => ({ ...REC }) };

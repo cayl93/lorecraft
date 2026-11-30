@@ -26,9 +26,9 @@ const OUTIL = {
         items: {
           type: "object",
           properties: {
-            type: { type: "string", enum: ["journal", "quete", "inventaire_objet", "inventaire_pieces", "renommee", "note_campagne", "pnj", "autre"] },
+            type: { type: "string", enum: ["journal", "quete", "inventaire_objet", "inventaire_pieces", "renommee", "note_campagne", "memoire", "pnj", "autre"] },
             description: { type: "string", description: "Ce qu'il faudrait mettre à jour, en une phrase." },
-            details: { type: "object", description: "quete: {queteId, etat: ouverte|cours|resolue|abandon} ; inventaire_objet: {nom, qte, action: ajout|retrait} ; inventaire_pieces: {pp, po, pe, pa, pc} (variations, négatives pour une dépense) ; renommee: {pjId ou 'groupe', factionId, delta} ; note_campagne: {texte} ; journal: {texte} ; pnj: {pnjId?, nom, note}" },
+            details: { type: "object", description: "quete: {queteId, etat: ouverte|cours|resolue|abandon} ; inventaire_objet: {nom, qte, action: ajout|retrait} ; inventaire_pieces: {pp, po, pe, pa, pc} (variations, négatives pour une dépense) ; renommee: {pjId ou 'groupe', factionId, delta} ; note_campagne: {texte} ; journal: {texte} ; memoire: {pjId ou 'groupe', quoi: personnage|joueur, texte} ; pnj: {pnjId?, nom, note}" },
             extrait: { type: "string", description: "Courte citation de la transcription qui justifie la proposition." },
             confiance: { type: "string", enum: ["haute", "moyenne", "basse"] }
           },
@@ -107,6 +107,7 @@ Deno.serve(async req => {
       lire(campagne), lire(histoire), lire(campagne + "/etat/table"), lire(campagne + "/etat/jets"), lire(campagne + "/etat/inventaire"),
       lireCol(campagne + "/pj"), lireCol(histoire + "/elements"), lire(prefixe + "regles/renommee")
     ]);
+    const memoires = new Map((await lireCol(campagne + "/memoires")).map((m: any) => [m.id, m]));
     const debut = S.debut || 0, fin = S.fin || Date.now();
     const dansSeance = (t: number) => t >= debut - 60000 && t <= fin + 60000;
     const heure = (t: number) => new Date(t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
@@ -126,7 +127,7 @@ Deno.serve(async req => {
       table_de_jeu: tableDeJeu,
       histoire: hist ? { titre: hist.titre, niveau: hist.niveau } : null,
       campagne: camp ? { nom: camp.nom, notes: (camp.notes || "").slice(0, 3000), renommee: camp.renommee || {} } : null,
-      personnages: pjs.map((p: any) => ({ id: p.id, nom: p.nom, joueur: p.joueur, classe: p.classe, niveau: p.niveau, pvMax: p.pvMax, ca: p.ca })),
+      personnages: pjs.map((p: any) => ({ id: p.id, nom: p.nom, joueur: p.joueur, classe: p.classe, niveau: p.niveau, pvMax: p.pvMax, ca: p.ca, deja_connu: (memoires.get(p.id)?.personnage || []).slice(-40).map((m: any) => m.texte) })),
       combattants: ((table && table.combattants) || []).map((c: any) => ({ id: c.id, nom: c.nom, camp: c.camp, pv: c.pv, pvMax: c.pvMax, ca: c.ca, etats: c.etats })),
       journal_saisi_pendant_la_seance: ((table && table.journal) || []).filter((j: any) => dansSeance(j.t)).map((j: any) => `[${heure(j.t)}] ${j.texte}`),
       jets_envoyes_par_les_joueurs: ((jets && jets.items) || []).filter((j: any) => dansSeance(j.t)).map((j: any) => ({ heure: heure(j.t), personnage: j.nom, joueur: j.joueur, jet: j.titre, total: j.r20?.total, d20: j.r20?.d20, critique: j.r20?.crit, cible: j.cible?.nom, degats: j.degats?.types?.map((d: any) => `${d.valeur} ${d.type}`).join(", "), total_degats: j.degats?.total })),
@@ -159,10 +160,15 @@ Règles :
 - Les passages "meta" sur les règles et les jets (ex. « j'ai fait 17 », « il lui reste 12 PV ») ne sont pas de l'histoire, mais ils servent à comparer avec les jets et les PV saisis dans l'app.
 - Ne rapporte aucun détail personnel des passages hors sujet : dans "hors_jeu", reste vague (ex. « discussion sans lien avec la partie »).
 
+CE QUE SAIT CHAQUE PERSONNAGE
+- Un personnage ne sait que ce qu'il a vécu, vu ou entendu dans la fiction. Si les personnages sont séparés, ou si une information est donnée à un seul personnage (aparté, message secret, souvenir personnel), seul ce personnage la connaît : propose une mise à jour "memoire" avec son pjId. Ce que tout le groupe présent apprend : pjId "groupe".
+- Ce que le MJ dit aux joueurs hors fiction (révélation en méta, explication du MJ, ce qu'un joueur entend pendant la scène d'un autre personnage) relève de ce que le JOUEUR sait : "memoire" avec quoi "joueur".
+- "deja_connu" liste ce que chaque personnage sait déjà : ne le répète pas, sauf si l'information change.
+
 TA TÂCHE
 1. Résumer la séance (partie uniquement).
 2. Lister la progression de l'histoire et du lore établie pendant la séance ("lore"), avec un extrait comme preuve.
-3. Proposer des mises à jour de la campagne (journal, quêtes, inventaire, pièces, renommée, notes), uniquement si un passage "jeu" les justifie, avec un extrait comme preuve. Utilise les identifiants fournis (queteId, pjId, factionId). N'invente rien.
+3. Proposer des mises à jour de la campagne (journal, quêtes, inventaire, pièces, renommée, notes, mémoire des personnages et des joueurs), uniquement si un passage "jeu" les justifie, avec un extrait comme preuve. Utilise les identifiants fournis (queteId, pjId, factionId). N'invente rien.
 4. Signaler les écarts entre ce qui a été dit et ce qui a été saisi : un jet annoncé à voix haute différent du total envoyé, des dégâts annoncés différents de ceux appliqués, des PV qui ne correspondent pas, un objet ou de l'argent obtenu mais pas noté, une quête résolue mais pas mise à jour. Ne crée pas d'alerte à partir d'une blague ou d'un passage hors sujet. Sois prudent : la reconnaissance vocale se trompe souvent sur les nombres ; mets "info" quand c'est incertain.
 5. Lister les passages écartés dans "hors_jeu", pour que le MJ puisse vérifier le découpage.
 Le MJ jugera de tout. Réponds en français québécois neutre, avec l'outil rapport_seance.`;

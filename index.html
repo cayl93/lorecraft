@@ -3137,6 +3137,7 @@ function ctxSeance(k) {
         ecrireInv({ ...INV, objets });
       },
       pieces: async delta => { const p = { ...INV.pieces }; Object.entries(delta).forEach(([cle, v]) => { p[cle] = Math.max(0, (+p[cle] || 0) + v); }); ecrireInv({ ...INV, pieces: p }); },
+      memoire: async (pid, quoi, texte, date) => LC_PERSO.ajouterMemoire(chemin, pid, quoi === "joueur" ? "joueur" : "personnage", texte, "seance", { seance: date }),
       renommee: async (pid, fid, delta) => { const kk = camp(); const sc = kk.renommee || {}; const nv = { ...sc, [pid]: { ...(sc[pid] || {}), [fid]: Math.max(0, (+(sc[pid] || {})[fid] || 0) + delta) } }; kk.renommee = nv; await db.doc(chemin).set({ renommee: nv }, { merge: true }); }
     }
   };
@@ -3153,6 +3154,7 @@ function campagneVue(c) {
   });
   if (k.notes) { el("h2", { text: "Notes de campagne" }, c); el("div", { class: "corps", html: md(k.notes) }, c); }
   if (peutEcrire && window.LC_PERSO) LC_PERSO.sectionInvitations(c, CH(`jdr/${hid}/campagnes/${cid}`));
+  if (peutEcrire && window.LC_PERSO && LC_PERSO.sectionMemoires) LC_PERSO.sectionMemoires(c, CH(`jdr/${hid}/campagnes/${cid}`), Object.values(PJ).map(p => ({ id: p.id, nom: p.nom || "Sans nom", joueur: (p.joueur || "").trim() })).sort((a, b) => a.nom.localeCompare(b.nom, "fr")));
   if (peutEcrire && window.LC_SEANCE) LC_SEANCE.section(c, ctxSeance(k));
   sectionRenommee(c, k);
   const act = el("div", { class: "barre", style: "margin-top:24px" }, c);

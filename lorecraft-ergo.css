@@ -447,3 +447,20 @@ body.mode-tel .lc-rec { bottom: calc(80px + env(safe-area-inset-bottom)); }
 .perso-ajout-objet input[type=text] { flex: 1; min-width: 0; }
 .perso-ajout-objet input[type=number] { width: 70px; }
 .perso-groupe-liste { margin: 4px 0; padding-left: 18px; }
+/* Mémoire */
+.perso-onglet span:not(.ic) { font-size: 12.5px; }
+.perso-memoire { margin: 14px 0; }
+.perso-memoire h3 { margin-bottom: 2px; }
+.perso-mem-liste { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.perso-mem { border: 1px solid var(--trait); border-left: 3px solid var(--luno); border-radius: 0 10px 10px 0; padding: 8px 12px; background: var(--voile); }
+.perso-memoire.joueur .perso-mem { border-left-color: #b48cff; }
+.perso-mem.externe { border-left-color: var(--suno, #e9b949); }
+.perso-mem-texte p { margin: 0 0 4px; }
+.perso-mem-texte textarea { width: 100%; }
+.perso-mem-pied { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.perso-mem-pied small { flex: 1; opacity: .75; }
+.perso-mem-ajout { display: flex; gap: 6px; align-items: flex-end; margin: 6px 0; }
+.perso-mem-ajout textarea { flex: 1; min-width: 0; }
+.perso-mem-ajout.mj { flex-wrap: wrap; }
+.perso-mem-ajout.mj textarea { flex-basis: 100%; }
+.perso-memoires-mj { margin: 24px 0; }
