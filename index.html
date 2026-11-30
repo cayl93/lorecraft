@@ -3122,6 +3122,10 @@ function ctxSeance(k) {
     campagne: chemin, nom: nomCampagne(k), rafraichir: () => afficher(),
     quetes: () => elementsDe("quete").map(q => ({ id: q.id, nom: nomEl(q), etat: q.etat })),
     factions: () => ((reglesRenommee() || {}).factions || []),
+    pjs: () => Object.values(PJ).map(p => ({ id: p.id, nom: p.nom || "Sans nom", joueur: (p.joueur || "").trim() })).sort((a, b) => a.nom.localeCompare(b.nom, "fr")),
+    pnj: () => elementsDe("pnj").map(p => ({ id: p.id, nom: nomEl(p) })),
+    table: () => ({ mj: k.mj || "", prepa: k.prepaSeance || null }),
+    memoriserPrepa: async prepa => { const kk = camp(); kk.prepaSeance = prepa; await db.doc(chemin).set({ prepaSeance: prepa }, { merge: true }); },
     appliquer: {
       journal: async textes => ecrireT({ ...T, journal: [...(T.journal || []), ...textes.map((texte, i) => ({ t: Date.now() + i, texte }))] }),
       note: async texte => { const kk = camp(); const notes = (kk.notes ? kk.notes + "\n\n" : "") + texte; kk.notes = notes; await db.doc(chemin).set({ notes }, { merge: true }); },

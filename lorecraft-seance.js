@@ -93,22 +93,90 @@
       const a = e("div", { class: "barre" }, f);
       if (x.analyse) btn(a, "Voir l'analyse", () => revision(x, ctx), "btn or");
       if (x.statut !== "enregistrement" || !(REC.actif && REC.chemin === x.chemin)) {
-        const go = btn(a, x.analyse ? "Réanalyser" : "Analyser avec Claude", async () => {
-          go.disabled = true; go.textContent = "Analyse en cours… (1 à 2 min)";
-          const res = await analyser(x.chemin);
-          if (res.ok) { revision({ ...x, analyse: res.analyse, statut: "analysee" }, ctx); ctx.rafraichir(); }
-          else { go.disabled = false; go.textContent = "Analyser avec Claude"; alert(res.message); }
-        }, x.analyse ? "btn" : "btn or");
+        btn(a, x.analyse ? "Réanalyser" : "Analyser avec Claude", () => preparer(x, ctx), x.analyse ? "btn" : "btn or");
       }
       const d = e("details", { class: "seance-transcription" }, f); e("summary", { text: "Transcription" }, d);
       d.addEventListener("toggle", () => { if (d.open && d.children.length === 1) e("div", { class: "corps", text: (x.segments || []).map(s => `[${new Date(s.t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}] ${s.texte}`).join("\n") || "(vide)" }, d); });
       const sup = btn(a, "Supprimer", async () => { if (sup.dataset.c !== "1") { sup.dataset.c = "1"; sup.textContent = "Confirmer"; return; } await (await db()).doc(x.chemin).delete(); ctx.rafraichir(); }, "btn mini");
     });
   }
-  async function analyser(chemin) {
+  // ---------- préparation : composition de la table avant l'analyse ----------
+  function preparer(x, ctx) {
+    const pjs = ctx.pjs ? ctx.pjs() : [], pnj = ctx.pnj ? ctx.pnj() : [];
+    const T0 = ctx.table ? ctx.table() : {};
+    const avant = x.table || T0.prepa || {};
+    const presents = new Map((avant.joueurs || []).filter(j => j.pjId).map(j => [j.pjId, j.joueur]));
+    const toutCoche = !avant.joueurs;
+    document.querySelectorAll(".seance-fond").forEach(n => n.remove());
+    const fond = e("div", { class: "lc-sort-fond seance-fond" }, document.body);
+    const box = e("div", { class: "lc-sort seance-revision seance-prepa", role: "dialog", "aria-modal": "true", "aria-label": "Préparer l'analyse" }, fond);
+    btn(box, "×", () => fond.remove(), "btn mini lc-sort-fermer").setAttribute("aria-label", "Fermer");
+    e("h2", { text: "Avant l'analyse : qui était à la table ?" }, box);
+    e("p", { class: "aide", text: "Ces informations aident Claude à savoir qui parle : chaque joueur joue seulement son personnage, et tous les PNJ sont joués par toi. Il écarte aussi les discussions hors partie, la méta et les blagues." }, box);
+
+    const lm = e("label", { class: "champ" }, box); e("span", { text: "Maître du jeu" }, lm);
+    const iMj = e("input", { type: "text", placeholder: "Ton prénom (facultatif)", value: avant.mj || T0.mj || "" }, lm);
+
+    e("h3", { text: "Joueurs présents" }, box);
+    const lignes = [];
+    if (!pjs.length) e("p", { class: "aide", text: "Aucun personnage joueur dans cette campagne. Ajoute les joueurs dans la case plus bas." }, box);
+    pjs.forEach(p => {
+      const d = e("div", { class: "seance-joueur" }, box);
+      const l = e("label", { class: "perso-comp" }, d); const c = e("input", { type: "checkbox" }, l);
+      c.checked = toutCoche || presents.has(p.id);
+      e("b", { text: p.nom }, l);
+      const j = e("input", { type: "text", placeholder: "Joué par…", value: presents.get(p.id) || p.joueur || "", "aria-label": "Joueur de " + p.nom }, d);
+      c.onchange = () => { j.disabled = !c.checked; compte(); }; j.disabled = !c.checked;
+      lignes.push({ p, c, j });
+    });
+    const lx = e("label", { class: "champ" }, box); e("span", { text: "Autres joueurs présents dont le personnage n'est pas dans l'app (un par ligne : Joueur — Personnage)" }, lx);
+    const tx = e("textarea", { rows: "2", placeholder: "Julie — Thoren" }, lx);
+    tx.value = (avant.joueurs || []).filter(j => !j.pjId).map(j => `${j.joueur || ""} — ${j.personnage || ""}`).join("\n");
+    tx.oninput = () => compte();
+    const la = e("label", { class: "champ" }, box); e("span", { text: "Personnes présentes qui ne jouent pas" }, la);
+    const ia = e("input", { type: "number", min: "0", value: String(avant.autres || 0) }, la); ia.oninput = () => compte();
+    const total = e("p", { class: "seance-total" }, box);
+
+    e("h3", { text: "PNJ (tous joués par toi)" }, box);
+    const dp = e("details", {}, box); e("summary", { text: `${pnj.length} PNJ de l'histoire ${pnj.length > 1 ? "seront transmis" : "sera transmis"}` }, dp);
+    e("p", { class: "aide", text: pnj.map(n => n.nom).join(", ") || "Aucun PNJ dans l'histoire." }, dp);
+    const lp = e("label", { class: "champ" }, box); e("span", { text: "PNJ improvisés ou absents de l'app (un par ligne)" }, lp);
+    const tp = e("textarea", { rows: "2", placeholder: "L'aubergiste borgne" }, lp); tp.value = (avant.pnjExtra || []).join("\n");
+
+    const ln = e("label", { class: "champ" }, box); e("span", { text: "Précisions pour l'analyse (facultatif)" }, ln);
+    const tn = e("textarea", { rows: "2", placeholder: "Ex. : la première demi-heure était une discussion d'organisation ; Marc parle souvent avec la voix de son personnage." }, ln); tn.value = avant.note || "";
+
+    function extras() { return tx.value.split("\n").map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s*(?:—|–|:|\s-\s)\s*(.*)$/); return m ? { joueur: m[1].trim(), personnage: m[2].trim() } : { joueur: l, personnage: "" }; }); }
+    function lire() {
+      return {
+        mj: iMj.value.trim(),
+        joueurs: [...lignes.filter(L => L.c.checked).map(L => ({ pjId: L.p.id, personnage: L.p.nom, joueur: L.j.value.trim() })), ...extras()],
+        autres: Math.max(0, parseInt(ia.value, 10) || 0),
+        pnjExtra: tp.value.split("\n").map(l => l.trim()).filter(Boolean),
+        note: tn.value.trim()
+      };
+    }
+    function compte() { const t = lire(); const n = t.joueurs.length; total.textContent = `${n} joueur${n > 1 ? "s" : ""} + le MJ = ${n + 1} personnes qui jouent` + (t.autres ? `, et ${t.autres} autre${t.autres > 1 ? "s" : ""} personne${t.autres > 1 ? "s" : ""} présente${t.autres > 1 ? "s" : ""} qui ne joue${t.autres > 1 ? "nt" : ""} pas` : ""); }
+    compte();
+
+    const bas = e("div", { class: "barre seance-bas" }, box);
+    const msg = e("span", { class: "aide" }, bas);
+    const go = btn(bas, "Lancer l'analyse", async () => {
+      const t = lire();
+      if (!t.joueurs.length) { msg.textContent = "Indique au moins un joueur présent."; return; }
+      go.disabled = true; go.textContent = "Analyse en cours… (1 à 2 min)"; msg.textContent = "";
+      try { if (ctx.memoriserPrepa) await ctx.memoriserPrepa(t); } catch (er) {}
+      const res = await analyser(x.chemin, t);
+      if (res.ok) { fond.remove(); revision({ ...x, table: t, analyse: res.analyse, statut: "analysee" }, ctx); ctx.rafraichir(); }
+      else { go.disabled = false; go.textContent = "Lancer l'analyse"; msg.textContent = res.message; }
+    }, "btn or");
+    btn(bas, "Annuler", () => fond.remove(), "btn");
+  }
+
+  async function analyser(chemin, table) {
     try {
       const c = await LORECRAFT.sb();
-      const { data, error } = await c.functions.invoke("analyser-seance", { body: { seance: chemin } });
+      const { data, error } = await c.functions.invoke("analyser-seance", { body: { seance: chemin, table } });
       if (error) { let m = error.message; try { const j = await error.context.json(); m = j.message || m; } catch (x) {} return { ok: false, message: "Analyse impossible : " + m }; }
       return data && data.ok ? data : { ok: false, message: "Analyse impossible : " + ((data && data.message) || "réponse vide") };
     } catch (x) { return { ok: false, message: "Analyse impossible : " + (x.message || "réseau") }; }
@@ -126,6 +194,10 @@
     e("h2", { text: "Analyse de la séance du " + new Date(x.debut).toLocaleDateString("fr-CA", { dateStyle: "long" }) }, box);
     e("p", { class: "aide", text: `Proposé par Claude (${A.modele || ""}). Rien n'est appliqué sans ton accord : coche ce que tu acceptes, puis « Appliquer la sélection ».` }, box);
     const choix = {};
+    if (x.table && x.table.joueurs) {
+      const n = x.table.joueurs.length;
+      e("p", { class: "seance-total", text: `Table : ${x.table.mj || "MJ"} (MJ, joue tous les PNJ) + ${n} joueur${n > 1 ? "s" : ""} : ` + x.table.joueurs.map(j => `${j.joueur || "?"} (${j.personnage || "?"})`).join(", ") }, box);
+    }
     // Alertes
     const al = A.alertes || [];
     e("h3", { text: al.length ? `⚠ Écarts à vérifier (${al.length})` : "✓ Aucun écart repéré" }, box);
@@ -142,6 +214,21 @@
     e("div", { class: "corps", html: md(A.resume || "") }, box);
     const lr = e("label", { class: "perso-comp" }, box); const ir = e("input", { type: "checkbox" }, lr); ir.checked = !fait.has("resume"); ir.disabled = fait.has("resume"); e("span", { text: fait.has("resume") ? "Résumé déjà ajouté aux notes" : "Ajouter le résumé aux notes de campagne" }, lr);
     choix.resume = ir;
+    // Histoire et lore
+    const lo = A.lore || [];
+    if (lo.length) {
+      e("h3", { text: `Progression de l'histoire et du lore (${lo.length})` }, box);
+      e("p", { class: "aide", text: "Faits établis en jeu. Coche ceux à ajouter aux notes de campagne." }, box);
+      const CAT = { histoire: "Histoire", lore: "Lore", personnage: "Personnage", lieu: "Lieu", faction: "Faction", objet: "Objet" };
+      lo.forEach(L => {
+        const d = e("div", { class: "seance-prop" }, box);
+        const l = e("label", { class: "perso-comp" }, d); const c = e("input", { type: "checkbox" }, l);
+        c.checked = !fait.has(L.id); c.disabled = fait.has(L.id);
+        const sp = e("span", {}, l); e("span", { class: "badge", text: CAT[L.categorie] || L.categorie }, sp); sp.appendChild(document.createTextNode(" " + L.texte + (fait.has(L.id) ? " (ajouté)" : "")));
+        if (L.extrait) e("q", { text: L.extrait }, d);
+        choix[L.id] = c;
+      });
+    }
     // Journal
     if ((A.journal || []).length) {
       e("h3", { text: "Entrées de journal proposées" }, box);
@@ -161,12 +248,23 @@
       if (p.extrait) e("q", { text: p.extrait }, d);
       choix[p.id] = c;
     });
+    // Passages écartés
+    const hj = A.hors_jeu || [];
+    if (hj.length) {
+      const NAT = { hors_sujet: "Hors sujet", meta: "Méta", blague: "Blague", pause: "Pause" };
+      const dh = e("details", { class: "seance-horsjeu" }, box);
+      e("summary", { text: `Passages écartés de l'analyse (${hj.length}) : méta, blagues, hors sujet` }, dh);
+      const ul = e("ul", {}, dh);
+      hj.forEach(h => { const li = e("li", {}, ul); e("span", { class: "badge", text: NAT[h.nature] || h.nature }, li); li.appendChild(document.createTextNode(` ${h.debut || ""}${h.fin && h.fin !== h.debut ? "–" + h.fin : ""} ${h.resume || ""}`)); });
+    }
     const bas = e("div", { class: "barre seance-bas" }, box);
     const msg = e("span", { class: "aide" }, bas);
     btn(bas, "Appliquer la sélection", async () => {
       const faits = [];
       try {
         if (choix.resume.checked && !choix.resume.disabled) { await ctx.appliquer.note("**Séance du " + new Date(x.debut).toLocaleDateString("fr-CA") + "**\n\n" + (A.resume || "")); faits.push("resume"); }
+        const faitsLore = lo.filter(L => choix[L.id] && choix[L.id].checked && !choix[L.id].disabled);
+        if (faitsLore.length) { await ctx.appliquer.note("**Histoire et lore (séance du " + new Date(x.debut).toLocaleDateString("fr-CA") + ")**\n\n" + faitsLore.map(L => "- " + L.texte).join("\n")); faitsLore.forEach(L => faits.push(L.id)); }
         const entrees = (A.journal || []).map((t, i) => ["j" + i, t]).filter(([id]) => choix[id] && choix[id].checked && !choix[id].disabled);
         if (entrees.length) { await ctx.appliquer.journal(entrees.map(([, t]) => t)); entrees.forEach(([id]) => faits.push(id)); }
         for (const p of ps) { if (!choix[p.id] || !choix[p.id].checked || choix[p.id].disabled) continue; await appliquerProp(p, ctx); faits.push(p.id); }

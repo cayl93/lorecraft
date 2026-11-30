@@ -398,3 +398,12 @@ body.mode-tel .lc-rec { bottom: calc(80px + env(safe-area-inset-bottom)); }
 .seance-conf.haute { color: #9ccc65; } .seance-conf.basse { color: var(--alerte); }
 .seance-prop q { margin-left: 30px; }
 .seance-bas { position: sticky; bottom: -1px; background: var(--voile); padding: 10px 0; border-top: 1px solid var(--trait); }
+.seance-prepa .champ { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+.seance-prepa .champ textarea, .seance-prepa .champ input { width: 100%; }
+.seance-joueur { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; border-top: 1px solid var(--trait); }
+.seance-joueur .perso-comp { flex: 1 1 140px; }
+.seance-joueur input[type=text] { flex: 1 1 140px; }
+.seance-total { font-weight: 600; background: var(--voile2); border-radius: 10px; padding: 8px 12px; }
+.seance-horsjeu { margin: 12px 0; }
+.seance-horsjeu ul { margin: 6px 0; padding-left: 18px; }
+.seance-horsjeu li { margin: 4px 0; opacity: .8; }

@@ -35,6 +35,33 @@ const OUTIL = {
           required: ["type", "description", "confiance"]
         }
       },
+      lore: {
+        type: "array",
+        description: "Progression de l'histoire et du lore établie pendant la séance (faits narrés par le MJ ou découverts en jeu). Pas les théories des joueurs, pas les blagues.",
+        items: {
+          type: "object",
+          properties: {
+            texte: { type: "string", description: "Le fait, en une ou deux phrases." },
+            categorie: { type: "string", enum: ["histoire", "lore", "personnage", "lieu", "faction", "objet"] },
+            extrait: { type: "string" }
+          },
+          required: ["texte", "categorie"]
+        }
+      },
+      hors_jeu: {
+        type: "array",
+        description: "Passages écartés de l'analyse : discussions hors partie, méta, blagues sans effet en jeu. Un passage par bloc, court.",
+        items: {
+          type: "object",
+          properties: {
+            debut: { type: "string", description: "Heure HH:MM du début du passage." },
+            fin: { type: "string", description: "Heure HH:MM de la fin du passage." },
+            nature: { type: "string", enum: ["hors_sujet", "meta", "blague", "pause"] },
+            resume: { type: "string", description: "Quelques mots, sans détails personnels." }
+          },
+          required: ["nature", "resume"]
+        }
+      },
       alertes: {
         type: "array",
         description: "Écarts possibles entre ce qui a été dit et ce qui a été saisi dans l'app (jets, dégâts appliqués, PV, inventaire, quêtes).",
@@ -51,7 +78,7 @@ const OUTIL = {
         }
       }
     },
-    required: ["resume", "journal", "propositions", "alertes"]
+    required: ["resume", "journal", "propositions", "lore", "hors_jeu", "alertes"]
   }
 };
 
@@ -65,12 +92,14 @@ Deno.serve(async req => {
     const { data: mj } = await utilisateur.rpc("is_mj");
     if (mj !== true) return json({ erreur: "interdit", message: "Réservé au MJ connecté." }, 403);
     const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { seance } = await req.json();
+    const { seance, table: tableJeu } = await req.json();
     if (typeof seance !== "string" || !/\/campagnes\/[^/]+\/seances\/[^/]+$/.test(seance)) return json({ erreur: "requete", message: "Séance invalide." }, 400);
     const lire = async (p: string) => (await admin.from("docs").select("data").eq("path", p).maybeSingle()).data?.data ?? null;
     const lireCol = async (p: string) => ((await admin.from("docs").select("id,data").eq("parent", p)).data || []).map((x: any) => ({ id: x.id, ...x.data }));
-    const S = await lire(seance);
-    if (!S) return json({ erreur: "absente", message: "Séance introuvable." }, 404);
+    const S0 = await lire(seance);
+    if (!S0) return json({ erreur: "absente", message: "Séance introuvable." }, 404);
+    const S = tableJeu && typeof tableJeu === "object" ? { ...S0, table: tableJeu } : S0;
+    const TJ = S.table || null;
     const campagne = seance.replace(/\/seances\/[^/]+$/, "");
     const histoire = campagne.replace(/\/campagnes\/[^/]+$/, "");
     const prefixe = campagne.startsWith("univers/") ? campagne.split("/").slice(0, 2).join("/") + "/" : "";
@@ -82,7 +111,19 @@ Deno.serve(async req => {
     const dansSeance = (t: number) => t >= debut - 60000 && t <= fin + 60000;
     const heure = (t: number) => new Date(t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
     const transcription = (S.segments || []).map((s: any) => `[${heure(s.t)}] ${s.texte}`).join("\n").slice(-400000);
+    const nomsPj = new Map(pjs.map((p: any) => [p.id, p.nom]));
+    const joueursTable = TJ ? (TJ.joueurs || []).map((j: any) => ({ joueur: j.joueur || "(nom inconnu)", personnage: j.personnage || nomsPj.get(j.pjId) || "?", pjId: j.pjId || null })) : null;
+    const tableDeJeu = TJ ? {
+      maitre_du_jeu: TJ.mj || "le MJ",
+      nombre_de_joueurs: joueursTable!.length,
+      nombre_de_personnes_qui_jouent: joueursTable!.length + 1,
+      autres_personnes_presentes_qui_ne_jouent_pas: Number(TJ.autres) || 0,
+      joueurs_et_leur_personnage: joueursTable,
+      pnj_improvises_ou_absents_de_l_app: (TJ.pnjExtra || []).slice(0, 100),
+      precisions_du_mj: (TJ.note || "").slice(0, 2000)
+    } : { inconnu: "Le MJ n'a pas précisé la composition de la table ; déduis-la prudemment de la transcription et des personnages." };
     const contexte = {
+      table_de_jeu: tableDeJeu,
       histoire: hist ? { titre: hist.titre, niveau: hist.niveau } : null,
       campagne: camp ? { nom: camp.nom, notes: (camp.notes || "").slice(0, 3000), renommee: camp.renommee || {} } : null,
       personnages: pjs.map((p: any) => ({ id: p.id, nom: p.nom, joueur: p.joueur, classe: p.classe, niveau: p.niveau, pvMax: p.pvMax, ca: p.ca })),
@@ -91,20 +132,42 @@ Deno.serve(async req => {
       jets_envoyes_par_les_joueurs: ((jets && jets.items) || []).filter((j: any) => dansSeance(j.t)).map((j: any) => ({ heure: heure(j.t), personnage: j.nom, joueur: j.joueur, jet: j.titre, total: j.r20?.total, d20: j.r20?.d20, critique: j.r20?.crit, cible: j.cible?.nom, degats: j.degats?.types?.map((d: any) => `${d.valeur} ${d.type}`).join(", "), total_degats: j.degats?.total })),
       inventaire: inv ? { pieces: inv.pieces, objets: (inv.objets || []).map((o: any) => `${o.qte || 1} × ${o.nom}`) } : null,
       quetes: elements.filter((e: any) => e.type === "quete").map((e: any) => ({ id: e.id, nom: e.titre || e.nom, etat: e.etat || "ouverte" })),
-      pnj: elements.filter((e: any) => e.type === "pnj").map((e: any) => ({ id: e.id, nom: e.nom })).slice(0, 200),
+      pnj: elements.filter((e: any) => e.type === "pnj").map((e: any) => ({ id: e.id, nom: e.nom || e.titre, alias: e.alias || undefined })).slice(0, 400),
       scenes: elements.filter((e: any) => e.type === "scene").map((e: any) => ({ id: e.id, titre: e.titre })).slice(0, 100),
       factions_renommee: renom && renom.factions ? renom.factions.map((f: any) => ({ id: f.id, nom: f.nom })) : []
     };
     const consigne = `Tu aides le maître du jeu (MJ) d'une partie de D&D à faire le bilan d'une séance.
-Tu reçois la transcription automatique de la séance (reconnaissance vocale, donc imparfaite : noms propres et nombres peuvent être mal entendus, et plusieurs personnes parlent sans être identifiées) et l'état de la campagne tel que saisi dans l'application.
+Tu reçois la transcription automatique de la séance (reconnaissance vocale, donc imparfaite : noms propres et nombres peuvent être mal entendus, et les personnes qui parlent ne sont pas identifiées) et l'état de la campagne tel que saisi dans l'application.
 
-Ta tâche :
-1. Résumer la séance.
-2. Proposer des mises à jour de la campagne (journal, quêtes, inventaire, pièces, renommée, notes), uniquement si la transcription les justifie, avec un extrait comme preuve. Utilise les identifiants fournis (queteId, pjId, factionId). N'invente rien.
-3. Signaler les écarts entre ce qui a été dit et ce qui a été saisi : un jet annoncé à voix haute différent du total envoyé, des dégâts annoncés différents de ceux appliqués, des PV qui ne correspondent pas, un objet ou de l'argent obtenu mais pas noté, une quête résolue mais pas mise à jour. Sois prudent : la reconnaissance vocale se trompe souvent sur les nombres ; mets "info" quand c'est incertain.
+QUI PARLE, ET COMMENT LE DÉDUIRE
+- La table est décrite dans "table_de_jeu" : le MJ, le nombre de joueurs, chaque joueur et son personnage, et parfois des personnes présentes qui ne jouent pas. Tiens compte de ce nombre : il n'y a pas d'autres participants que ceux-là.
+- Chaque joueur joue uniquement son propre personnage. Un joueur ne parle jamais au nom d'un PNJ ni d'un autre personnage joueur.
+- Tous les PNJ (ceux de la liste "pnj", ceux de "pnj_improvises_ou_absents_de_l_app" et tout autre personnage non joueur) sont joués par le MJ. Toute réplique d'un PNJ, toute description du monde, du décor, des conséquences et des règles appliquées vient du MJ.
+- Sers-toi des noms des personnages joueurs et des PNJ pour reconnaître qui parle : réplique au "je" d'un personnage, interpellation par un nom, voix d'un PNJ. Les noms mal transcrits ressemblent souvent phonétiquement aux vrais noms : rapproche-les de la liste plutôt que d'inventer un nouveau personnage.
+- Une personne présente qui ne joue pas n'a aucune influence sur la partie.
+
+ISOLER LA PARTIE DU RESTE
+La table parle aussi d'autre chose que de la partie. Avant toute analyse, découpe mentalement la transcription en passages :
+- "jeu" : ce qui se passe dans la fiction (narration du MJ, actions et répliques des personnages, combats) ;
+- "meta" : discussion sur la partie mais hors de la fiction (règles, jets annoncés, calculs, organisation de la séance, théories des joueurs entre eux, commentaires sur l'histoire) ;
+- "blague" : plaisanteries, en jeu ou en méta, qui ne changent rien à la fiction ;
+- "hors_sujet" : tout ce qui n'a rien à voir avec la partie (vie personnelle, actualité, nourriture, etc.) ;
+- "pause".
+Règles :
+- Le résumé, le journal, le lore et les propositions de mise à jour viennent UNIQUEMENT des passages "jeu". Une blague n'est pas un fait de l'histoire, même si elle est dite par un personnage, sauf si le MJ la confirme comme réelle dans la fiction (il en décrit les conséquences).
+- Seuls le MJ et ce qui se passe réellement dans la fiction établissent des faits. Les suppositions, théories et souvenirs approximatifs des joueurs ne sont pas du lore ; si une théorie semble importante, mentionne-la dans le résumé comme une hypothèse des personnages.
+- Les passages "meta" sur les règles et les jets (ex. « j'ai fait 17 », « il lui reste 12 PV ») ne sont pas de l'histoire, mais ils servent à comparer avec les jets et les PV saisis dans l'app.
+- Ne rapporte aucun détail personnel des passages hors sujet : dans "hors_jeu", reste vague (ex. « discussion sans lien avec la partie »).
+
+TA TÂCHE
+1. Résumer la séance (partie uniquement).
+2. Lister la progression de l'histoire et du lore établie pendant la séance ("lore"), avec un extrait comme preuve.
+3. Proposer des mises à jour de la campagne (journal, quêtes, inventaire, pièces, renommée, notes), uniquement si un passage "jeu" les justifie, avec un extrait comme preuve. Utilise les identifiants fournis (queteId, pjId, factionId). N'invente rien.
+4. Signaler les écarts entre ce qui a été dit et ce qui a été saisi : un jet annoncé à voix haute différent du total envoyé, des dégâts annoncés différents de ceux appliqués, des PV qui ne correspondent pas, un objet ou de l'argent obtenu mais pas noté, une quête résolue mais pas mise à jour. Ne crée pas d'alerte à partir d'une blague ou d'un passage hors sujet. Sois prudent : la reconnaissance vocale se trompe souvent sur les nombres ; mets "info" quand c'est incertain.
+5. Lister les passages écartés dans "hors_jeu", pour que le MJ puisse vérifier le découpage.
 Le MJ jugera de tout. Réponds en français québécois neutre, avec l'outil rapport_seance.`;
     const corps = {
-      model: MODELE, max_tokens: 8000,
+      model: MODELE, max_tokens: 12000,
       system: consigne,
       tools: [OUTIL], tool_choice: { type: "tool", name: "rapport_seance" },
       messages: [{ role: "user", content: `ÉTAT DE LA CAMPAGNE (JSON) :\n${JSON.stringify(contexte)}\n\nTRANSCRIPTION DE LA SÉANCE (${heure(debut)} à ${heure(fin)}) :\n${transcription || "(vide)"}` }]
@@ -114,7 +177,7 @@ Le MJ jugera de tout. Réponds en français québécois neutre, avec l'outil rap
     if (!r.ok) return json({ erreur: "api", message: rep?.error?.message || "Erreur de l'API Claude." }, 502);
     const bloc = (rep.content || []).find((c: any) => c.type === "tool_use");
     if (!bloc) return json({ erreur: "api", message: "Réponse inattendue de l'API Claude." }, 502);
-    const analyse = { ...bloc.input, propositions: (bloc.input.propositions || []).map((p: any, i: number) => ({ id: "p" + i, ...p })), alertes: (bloc.input.alertes || []).map((a: any, i: number) => ({ id: "a" + i, ...a })), modele: MODELE, quand: Date.now(), jetons: rep.usage || null };
+    const analyse = { ...bloc.input, propositions: (bloc.input.propositions || []).map((p: any, i: number) => ({ id: "p" + i, ...p })), alertes: (bloc.input.alertes || []).map((a: any, i: number) => ({ id: "a" + i, ...a })), lore: (bloc.input.lore || []).map((l: any, i: number) => ({ id: "l" + i, ...l })), hors_jeu: bloc.input.hors_jeu || [], modele: MODELE, quand: Date.now(), jetons: rep.usage || null };
     await admin.from("docs").upsert({ path: seance, parent: campagne + "/seances", id: seance.split("/").pop(), data: { ...S, statut: "analysee", analyse }, updated_at: new Date().toISOString() });
     return json({ ok: true, analyse });
   } catch (e) {
