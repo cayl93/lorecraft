@@ -352,3 +352,21 @@ body:has(.perso-app) .lc-flottant { display: none; }
 .perso-etats .puce { min-height: 34px; }
 .perso-jet-fond .lc-sort { max-height: 92vh; overflow: auto; }
 .perso-explication { margin-top: 0; }
+
+/* ---------- Jets envoyés au MJ ---------- */
+.perso-envoi { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--trait); display: flex; flex-direction: column; gap: 8px; }
+.perso-envoi select { font: inherit; color: var(--encre); background: var(--voile2); border: 1px solid var(--trait); border-radius: 10px; padding: 9px; min-height: 42px; }
+.jets-joueurs { border: 1px solid var(--suno); border-radius: 14px; padding: 10px 12px; margin: 0 0 14px; background: color-mix(in srgb, var(--suno) 6%, var(--voile)); }
+.jets-joueurs h3 { margin: 0 0 8px; font: 17px var(--display); color: var(--suno); }
+.jet-carte { border-top: 1px solid var(--trait); padding: 10px 0; }
+.jet-carte.crit { border-left: 3px solid #9ccc65; padding-left: 8px; }
+.jet-tete { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.jet-tete small { color: var(--brume); }
+.jet-ligne { margin: 6px 0; font-size: 14px; }
+.jet-total { font: 24px var(--display); color: var(--suno); margin-right: 6px; }
+.jet-crit, .jet-touche { color: #9ccc65; font-weight: 700; margin: 4px 0; }
+.jet-type { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 0; }
+.jet-type select, .jet-carte select { font: inherit; font-size: 14px; color: var(--encre); background: var(--voile2); border: 1px solid var(--trait); border-radius: 8px; padding: 5px 8px; }
+.jet-formule { display: block; color: var(--brume); font-size: 12px; }
+.jet-carte .puces { margin: 6px 0; }
+.jet-carte .puce[aria-pressed="true"] { background: var(--luno); color: #0b1020; }

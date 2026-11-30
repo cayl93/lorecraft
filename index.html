@@ -2987,6 +2987,19 @@ function choisirCampagne(id) {
       if (hid !== h || cid !== id) return;
       T = { ...vide(), ...(d.exists ? d.data() : {}) }; rendre();
     }, err));
+    JETS = []; JETS_TRAITES = []; JETS_VUS = null;
+    abonnesC.push(db.doc(CH(`jdr/${h}/campagnes/${id}/etat/jets`)).onSnapshot(d => {
+      if (hid !== h || cid !== id) return;
+      const items = (d.exists && d.data().items) || [];
+      const neufs = JETS_VUS ? items.filter(x => !JETS_VUS.has(x.id)) : [];
+      JETS = items; JETS_VUS = new Set(items.map(x => x.id));
+      if (peutEcrire && neufs.length) { const x = neufs[0]; etat(`🎲 ${x.nom || x.joueur} : ${x.titre}${x.r20 && x.r20.total != null ? " → " + x.r20.total : ""}${x.degats ? " · " + x.degats.total + " dégâts" : ""}`); }
+      rendre();
+    }, () => {}));
+    abonnesC.push(db.doc(CH(`jdr/${h}/campagnes/${id}/etat/jets-traites`)).onSnapshot(d => {
+      if (hid !== h || cid !== id) return;
+      JETS_TRAITES = (d.exists && d.data().ids) || []; rendre();
+    }, () => {}));
   }
   if (courant.vue === "jdr") afficher();
 }
@@ -3812,6 +3825,7 @@ function tour(sens) {
   ecrireT({ ...T, actif: cs[i].id, round: r });
 }
 function table(c) {
+  panneauJets(c);
   const scenes = elementsDe("scene");
   const tete = el("div", { class: "barre" }, c); el("h2", { text: "Scène en cours", style: "margin:0 auto 0 0" }, tete);
   const s = el("select", { class: "ecriture", "aria-label": "Scène en cours" }, tete);
@@ -3982,7 +3996,89 @@ function mjScene(c) {
     plus.forEach(([tt, v, lire]) => { el("h3", { text: tt }, d); el("div", { class: "corps" + (lire ? " a-lire" : ""), html: md(v) }, d); });
   }
 }
+// ---------- jets envoyés par les joueurs ----------
+let JETS = [], JETS_TRAITES = [], JETS_VUS = null;
+const JET_CHOIX = {};
+const sansAccJ = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const TYPES_EN_J = { acide: "acid", contondants: "bludgeoning", feu: "fire", force: "force", foudre: "lightning", froid: "cold", "nécrotiques": "necrotic", perforants: "piercing", poison: "poison", psychiques: "psychic", radiants: "radiant", tonnerre: "thunder", tranchants: "slashing" };
+function multDefaut(cb, type) {
+  const ref = cb && EL[cb.ref]; if (!ref || type === "soins") return 1;
+  const lignes = sansAccJ([ref.details, ref.traits].filter(Boolean).join("\n")).split(/\n/);
+  const mots = [sansAccJ(type).slice(0, 5), TYPES_EN_J[type]].filter(Boolean);
+  const dans = re => lignes.some(l => re.test(l) && mots.some(m => l.includes(m)));
+  if (dans(/immunit/)) return 0; if (dans(/vulnerab/)) return 2; if (dans(/resistanc/)) return 0.5; return 1;
+}
+async function marquerJet(id) { const ids = [id, ...JETS_TRAITES.filter(x => x !== id)].slice(0, 80); JETS_TRAITES = ids; afficher(); try { await db.doc(CH(`jdr/${hid}/campagnes/${cid}/etat/jets-traites`)).set({ ids }); } catch (e) {} }
+function panneauJets(c) {
+  if (!peutEcrire || !JETS.length) return;
+  const recents = JETS.filter(x => !JETS_TRAITES.includes(x.id));
+  const box = el("section", { class: "jets-joueurs" }, c);
+  el("h3", { text: `🎲 Jets des joueurs${recents.length ? " (" + recents.length + ")" : ""}` }, box);
+  if (!recents.length) el("p", { class: "aide", text: "Tous les jets ont été traités." }, box);
+  recents.slice(0, 8).forEach(j => carteJet(box, j));
+  const vieux = JETS.filter(x => JETS_TRAITES.includes(x.id)).slice(0, 10);
+  if (vieux.length) { const d = el("details", {}, box); el("summary", { text: "Jets traités" }, d); vieux.forEach(j => { const p = el("p", { class: "aide" }, d); p.textContent = `${j.nom || j.joueur} · ${j.titre}${j.r20 && j.r20.total != null ? " : " + j.r20.total : ""}${j.degats ? " · " + j.degats.total + " " + (j.degats.types.length === 1 && j.degats.types[0].type === "soins" ? "PV" : "dégâts") : ""}${j.applique ? " · " + j.applique : ""}`; }); }
+}
+function carteJet(box, j) {
+  const ch = JET_CHOIX[j.id] || (JET_CHOIX[j.id] = { cible: j.cible ? j.cible.id : "", mult: {}, reussite: false });
+  const cs = T.combattants || [];
+  const cb = cs.find(x => x.id === ch.cible);
+  const f = el("div", { class: "jet-carte" + (j.r20 && j.r20.crit ? " crit" : "") }, box);
+  const t = el("div", { class: "jet-tete" }, f);
+  el("b", { text: `${j.nom || "?"} · ${j.titre}` }, t);
+  el("small", { text: `${j.joueur || ""} · ${new Date(j.t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}` }, t);
+  if (j.r20) {
+    if (j.r20.echec) el("p", { class: "alerte-texte", text: "Échec automatique (" + (j.r20.raisons || []).join(", ") + ")" }, f);
+    else {
+      const r = el("p", { class: "jet-ligne" }, f);
+      el("b", { class: "jet-total", text: j.r20.total }, r);
+      r.appendChild(document.createTextNode(" " + (j.r20.formule || "")));
+      if (j.r20.sens === 1 || j.r20.sens === -1) el("span", { class: "badge", text: `${j.r20.sens === 1 ? "avantage" : "désavantage"} : ${j.r20.d20.join(" et ")}` }, r);
+      if ((j.r20.raisons || []).length) el("p", { class: "aide", text: j.r20.raisons.join(" · ") }, f);
+      if (j.r20.crit) el("p", { class: "jet-crit", text: "Coup critique !" }, f);
+      if (j.r20.nat1 && j.kind === "attaque") el("p", { class: "alerte-texte", text: "1 naturel : raté." }, f);
+      if (j.kind === "attaque" && cb && cb.ca && !j.r20.nat1) { const touche = j.r20.crit || j.r20.total >= cb.ca; el("p", { class: touche ? "jet-touche" : "alerte-texte", text: `Contre ${cb.nom} (CA ${cb.ca}) : ${touche ? "touché" : "raté"}` }, f); }
+    }
+  }
+  if (j.mode === "sauvegarde" && j.dd) {
+    el("p", { class: "jet-ligne", text: `Sauvegarde de ${({ for: "Force", dex: "Dextérité", con: "Constitution", int: "Intelligence", sag: "Sagesse", cha: "Charisme" })[j.carJS] || "?"} contre DD ${j.dd} : lance le jet de la cible.` }, f);
+    const r = el("div", { class: "puces" }, f);
+    [[false, "Échec : dégâts entiers"], [true, "Réussite : moitié"]].forEach(([v, lab]) => { const b = bouton(r, lab, () => { ch.reussite = v; afficher(); }, "puce"); b.setAttribute("aria-pressed", String(ch.reussite === v)); });
+  }
+  if (j.degats && j.degats.types.length) {
+    const soin = j.degats.types.every(x => x.type === "soins");
+    const sel = el("select", { "aria-label": "Cible" }, el("div", { class: "rangee" }, f));
+    el("option", { value: "", text: "— choisir la cible —" }, sel);
+    cs.forEach(x => { const o = el("option", { value: x.id, text: `${x.nom} (${x.pv}${x.pvMax ? "/" + x.pvMax : ""} PV)` }, sel); if (x.id === ch.cible) o.selected = true; });
+    sel.onchange = () => { ch.cible = sel.value; ch.mult = {}; afficher(); };
+    let total = 0;
+    j.degats.types.forEach(d => {
+      const m = ch.mult[d.type] ?? multDefaut(cb, d.type);
+      const ligne = el("div", { class: "jet-type" }, f);
+      el("span", { text: `${d.valeur} ${d.type === "soins" ? "PV rendus" : d.type}`, title: d.formule }, ligne);
+      if (!soin) {
+        const s = el("select", { "aria-label": "Modificateur " + d.type }, ligne);
+        [[1, "normal"], [0.5, "résistance (½)"], [2, "vulnérabilité (×2)"], [0, "immunité (0)"]].forEach(([v, l]) => { const o = el("option", { value: v, text: l }, s); if (v === m) o.selected = true; });
+        s.onchange = () => { ch.mult[d.type] = Number(s.value); afficher(); };
+      }
+      let v = Math.floor(d.valeur * m); if (ch.reussite) v = Math.floor(v / 2);
+      total += v; el("b", { text: "→ " + v }, ligne);
+      el("small", { class: "jet-formule", text: d.formule }, f);
+    });
+    const r = el("div", { class: "barre" }, f);
+    bouton(r, soin ? `Soigner de ${total} PV` : `Appliquer ${total} dégâts`, () => {
+      const x = (T.combattants || []).find(y => y.id === ch.cible); if (!x) { etat("Choisis d'abord la cible.", true); return; }
+      const pv = soin ? Math.min(x.pvMax || Infinity, x.pv + total) : Math.max(0, x.pv - total);
+      majC(x.id, { pv });
+      j.applique = `${soin ? "+" : "−"}${total} PV à ${x.nom}`;
+      etat(`${x.nom} : ${soin ? "+" + total : "−" + total} PV (${j.nom || j.joueur}, ${j.titre})`);
+      marquerJet(j.id);
+    }, "btn or");
+    bouton(r, "Ignorer", () => marquerJet(j.id), "btn");
+  } else bouton(el("div", { class: "barre" }, f), "Vu", () => marquerJet(j.id), "btn mini");
+}
 function mjCombat(c) {
+  panneauJets(c);
   tableInit(c, true);
   const cs = T.combattants || [];
   const k = cs.find(x => x.id === FICHE_MJ) || cs.find(x => x.id === T.actif);

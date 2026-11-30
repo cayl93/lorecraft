@@ -841,7 +841,7 @@
         const t = d.exists ? d.data() : {}; const moi = (t.combattants || []).find(c => c.ref && c.ref === TABLE.pj);
         const av = JSON.stringify(TABLE.etats);
         TABLE.etats = moi ? (moi.etats || []).filter(x => x !== "Concentration") : [];
-        TABLE.pv = moi ? moi.pv : null;
+        TABLE.pv = moi ? moi.pv : null; TABLE.combattants = t.combattants || [];
         if (JSON.stringify(TABLE.etats) !== av) { const z = document.querySelector(".perso-etats"); if (z) dessinerEtats(z); }
       }, () => {});
     });
@@ -933,6 +933,31 @@
     const box = fenetre(jet.titre);
     const etat = { choix: {}, d20: ["", ""], des: {}, extras: [], crit: false, poly: false };
     const zone = e("div", {}, box);
+    const envoi = z => {
+      if (!D.info || !code()) return;
+      const b = e("div", { class: "perso-envoi" }, z);
+      e("h3", { text: "Envoyer au MJ" }, b);
+      const cibles = (TABLE.combattants || []).filter(x => !x.cache && x.ref !== pj);
+      if (jet.kind === "attaque" || jet.kind === "libre") {
+        const s = select(cibles.map(x => [x.id, x.nom + (x.camp === "pj" ? " (allié)" : "")]), etat.cible, cibles.length ? "— cible (facultatif) —" : "Pas de combat en cours");
+        s.setAttribute("aria-label", "Cible"); b.appendChild(s); s.onchange = () => { etat.cible = s.value; };
+      }
+      const r = e("div", { class: "rangee" }, b);
+      const msg = e("span", { class: "aide" }, r);
+      const go = bouton(r, "📨 Envoyer le résultat au MJ", async () => {
+        const avecD20 = jet.kind !== "libre" && jet.mode !== "sauvegarde";
+        if (avecD20 && !etat.r20) { msg.textContent = "Entre d'abord ton d20."; return; }
+        const deg = jet.kind === "attaque" || jet.kind === "libre";
+        if (deg && (jet.groupes || []).length + etat.extras.length > 0 && !etat.rDeg && !(etat.r20 && etat.r20.nat1)) { if (!confirm("Les dés de dégâts ne sont pas tous entrés. Envoyer seulement le jet d'attaque ?")) return; }
+        const c = cibles.find(x => x.id === etat.cible);
+        const p = { pj, nom: F.nom || "", titre: jet.titre, kind: jet.kind, mode: jet.mode || null, comp: jet.comp || null, car: jet.car || null,
+          r20: avecD20 ? etat.r20 : null, degats: etat.rDeg, cible: c ? { id: c.id, nom: c.nom } : null,
+          dd: jet.mode === "sauvegarde" && jet.dd ? jet.dd.v : null, carJS: jet.carJS || null };
+        go.disabled = true; msg.textContent = "Envoi…";
+        try { await rpc("joueur_publier_jet", { p_code: code(), p_jet: p }); msg.textContent = "Envoyé au MJ ✓"; }
+        catch (x) { msg.textContent = "Envoi impossible : " + (x.message || "réseau"); go.disabled = false; }
+      }, "btn or");
+    };
     const dessiner = () => {
       const foc = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cle : null;
       zone.innerHTML = "";
@@ -943,6 +968,7 @@
         if (src.epuisement) parts.push([-2 * src.epuisement, "épuisement " + src.epuisement]);
         const actifs = src.auto.map(([s, r]) => ({ s, r, auto: true })).concat(src.options.filter(x => etat.choix[x.id]).map(x => ({ s: x.sens, r: x.raison })));
         const echecAuto = actifs.some(x => x.s === -9);
+        if (echecAuto) etat.r20 = { echec: true, raisons: actifs.map(x => x.r) };
         const av = actifs.some(x => x.s === 1), des = actifs.some(x => x.s === -1);
         const sens = echecAuto ? -9 : av && des ? 0 : av ? 1 : des ? -1 : 0;
         const bandeau = e("div", { class: "perso-avantage " + (sens === 1 ? "av" : sens === -1 ? "des" : sens === -9 ? "des" : "") }, zone);
@@ -961,10 +987,11 @@
           const res = e("div", { class: "perso-resultat" }, zone);
           const maj = () => {
             const v = etat.d20.slice(0, nb).map(Number).filter(x => x >= 1 && x <= 20);
-            if (v.length < nb) { res.innerHTML = ""; return; }
+            if (v.length < nb) { res.innerHTML = ""; etat.r20 = null; return; }
             const garde = nb === 2 ? (sens === 1 ? Math.max(...v) : Math.min(...v)) : v[0];
             const tot = garde + somme(parts);
             const crit = jet.kind === "attaque" && garde >= (jet.critMin || 20);
+            etat.r20 = { d20: v, garde, total: tot, sens, raisons: actifs.map(x => (x.s === 1 ? "▲ " : "▼ ") + x.r), crit, nat1: garde === 1, formule: formule([[garde, "d20"]].concat(parts), tot) };
             res.innerHTML = "";
             e("b", { class: "perso-total", text: String(tot) }, res);
             e("span", { text: (nb === 2 ? `d20 : ${v.join(" et ")}, ${sens === 1 ? "le plus haut" : "le plus bas"} est gardé. ` : "") + formule([[garde, "d20"]].concat(parts), tot) }, res);
@@ -1013,8 +1040,9 @@
             parType[g.type] = (parType[g.type] || 0) + sDes + (g.bonus || []).reduce((a, [b]) => a + b, 0);
             det[g.type] = (det[g.type] || []).concat(g._cles.length ? [[sDes, `${g._cles.length}d${g.f}${g.source ? " " + g.source : ""} : ${v.join("+") || "?"}`]] : []).concat(g.bonus || []);
           });
-          if (!ok) { e("p", { class: "aide", text: "Entre la valeur de chaque dé lancé." }, res); return; }
+          if (!ok) { etat.rDeg = null; e("p", { class: "aide", text: "Entre la valeur de chaque dé lancé." }, res); return; }
           let total = 0;
+          etat.rDeg = { types: Object.entries(parType).map(([t, v]) => ({ type: t, valeur: Math.max(0, v), formule: formule(det[t], Math.max(0, v)) })), total: Object.values(parType).reduce((a, v) => a + Math.max(0, v), 0) };
           Object.entries(parType).forEach(([t, v]) => { const vv = Math.max(t === "soins" ? 0 : 0, v); total += vv; const p = e("p", { class: "perso-formule" }, res); e("b", { text: `${vv} ${t === "soins" ? "points de vie rendus" : "dégâts " + t}` }, p); p.appendChild(document.createTextNode(" : " + formule(det[t], vv))); });
           if (Object.keys(parType).length > 1) e("b", { class: "perso-total", text: `Total : ${total}` }, res);
           else if (Object.keys(parType).length === 1) e("b", { class: "perso-total", text: String(total) }, res);
@@ -1031,6 +1059,7 @@
         f.onsubmit = ev => { ev.preventDefault(); etat.extras.push({ n: Math.max(1, Math.min(20, +nb.value || 1)), f: +fa.value, type: ty.value, bonus: +bo.value ? [[+bo.value, "bonus"]] : [], source: "ajouté" }); dessiner(); };
       };
       dessinerDegats();
+      envoi(zone);
       if (foc) { const x = zone.querySelector(`[data-cle="${foc}"]`); if (x) x.focus(); }
     };
     dessiner();
