@@ -202,3 +202,16 @@ nav a { transition: background .15s, color .15s; }
 .ico-etoile { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22black%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 2.5 14.2 9.8 21.5 12l-7.3 2.2L12 21.5l-2.2-7.3L2.5 12l7.3-2.2z%22/%3E%3C/svg%3E"); }
 :root { --chevron: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23a2a5c2%22 stroke-width=%222.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E"); --etoile: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22black%22 stroke=%22black%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 2.5 14.2 9.8 21.5 12l-7.3 2.2L12 21.5l-2.2-7.3L2.5 12l7.3-2.2z%22/%3E%3C/svg%3E"); }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Renommée des factions */
+details.renom { border: 1px solid var(--bord); border-radius: var(--r-carte); background: var(--surface); padding: 10px 14px; }
+details.renom.sous-faction { margin-left: 14px; }
+details.renom > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; list-style: none; min-height: 32px; }
+details.renom > summary::-webkit-details-marker { display: none; }
+.renom-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.renom-ligne { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.renom-nom { min-width: 110px; flex: 1; }
+.renom-score { min-width: 28px; text-align: center; font-size: 18px; color: var(--suno); }
+.renom-avantages { margin: 8px 0 0; padding-left: 18px; color: var(--brume); font-size: 14px; }
+.renom-avantages li.atteint { color: var(--encre); }
+.renom-avantages li.atteint b { color: var(--suno); }

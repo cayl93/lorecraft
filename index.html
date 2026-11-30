@@ -2800,6 +2800,66 @@ let H = {}, EL = {}, T = vide(), CAMP = {}, PJ = {}, cid = null, abonnesC = [];
 const cleC = () => `lorecraft-jdr-c-${uid}-${hid}`;
 const campagnes = () => Object.values(CAMP).sort((a, b) => (a.cree || 0) - (b.cree || 0));
 const camp = () => CAMP[cid] || null;
+// Données de règles propres à l'univers (bestiaire, renommée), chargées à la demande.
+const REGLES = { u: null, bestiaire: [], renommee: null, charge: false };
+function chargerRegles() {
+  if (REGLES.u === uid || !db) return;
+  const u = uid; REGLES.u = u; REGLES.bestiaire = []; REGLES.renommee = null; REGLES.charge = false;
+  Promise.all([
+    db.collection(CH("bestiaire")).get().then(sn => { if (REGLES.u === u) REGLES.bestiaire = sn.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.nom || "").localeCompare(b.nom || "", "fr")); }).catch(() => {}),
+    db.doc(CH("regles/renommee")).get().then(d => { if (REGLES.u === u && d.exists) REGLES.renommee = d.data(); }).catch(() => {})
+  ]).then(() => { if (REGLES.u === u) { REGLES.charge = true; if (courant.vue === "jdr") afficher(); } });
+}
+const bestiaire = () => { chargerRegles(); return REGLES.bestiaire; };
+const reglesRenommee = () => { chargerRegles(); return REGLES.renommee; };
+let RENOM_OUVERT = new Set();
+function sectionRenommee(c, k) {
+  const R = reglesRenommee(); if (!R || !(R.factions || []).length) return;
+  const paliers = (R.paliers || []).slice().sort((a, b) => a.seuil - b.seuil);
+  const palierDe = n => paliers.filter(p => n >= p.seuil).pop();
+  const persos = pjs().length ? pjs().map(p => [p.id, nomEl(p)]) : [["groupe", "Le groupe"]];
+  const scores = k.renommee || {};
+  const val = (pid, fid) => +((scores[pid] || {})[fid] || 0);
+  el("h2", { text: "Renommée" }, c);
+  if (R.intro) aideRepliable(c, R.intro.replace(/\*\*/g, ""));
+  if (paliers.length) { const pp = el("div", { class: "puces", style: "margin:6px 0 10px" }, c); paliers.forEach(p => el("span", { class: "badge", title: p.effet || "", text: `${p.nom} ${p.seuil}+` }, pp)); }
+  const ecrireScore = (pid, fid, n) => {
+    const nv = { ...scores, [pid]: { ...(scores[pid] || {}), [fid]: Math.max(0, n) } };
+    k.renommee = nv; afficher();
+    sauver(() => db.doc(CH(`jdr/${hid}/campagnes/${cid}`)).set({ renommee: nv }, { merge: true }), "");
+  };
+  const camps = [["Alliance", "Alliance"], ["Horde", "Horde"], ["Neutre", "Factions neutres"]];
+  camps.forEach(([cle, titre]) => {
+    const fs = R.factions.filter(f => (f.camp || "Neutre") === cle); if (!fs.length) return;
+    el("h3", { text: titre }, c);
+    const liste = el("div", { class: "fiches" }, c);
+    fs.forEach(f => {
+      const d = el("details", { class: "renom" + (f.parent ? " sous-faction" : "") }, liste);
+      if (RENOM_OUVERT.has(f.id)) d.open = true;
+      d.addEventListener("toggle", () => { d.open ? RENOM_OUVERT.add(f.id) : RENOM_OUVERT.delete(f.id); });
+      const sm = el("summary", {}, d);
+      el("b", { text: f.nom }, sm);
+      const chips = el("span", { class: "renom-chips" }, sm);
+      persos.forEach(([pid, nom]) => { const n = val(pid, f.id); if (n) { const pa = palierDe(n); el("span", { class: "badge", text: `${persos.length > 1 ? nom.split(" ")[0] + " " : ""}${n}${pa ? " · " + pa.nom : ""}` }, chips); } });
+      if (f.resume) el("p", { class: "aide", text: f.resume }, d);
+      persos.forEach(([pid, nom]) => {
+        const n = val(pid, f.id), pa = palierDe(n);
+        const r = el("div", { class: "renom-ligne" }, d);
+        el("span", { class: "renom-nom", text: nom }, r);
+        if (peutEcrire) bouton(r, "−", () => ecrireScore(pid, f.id, n - 1), "btn mini").setAttribute("aria-label", `Retirer 1 de renommée à ${nom}`);
+        el("b", { class: "renom-score", text: String(n) }, r);
+        if (peutEcrire) bouton(r, "+", () => ecrireScore(pid, f.id, n + 1), "btn mini").setAttribute("aria-label", `Ajouter 1 de renommée à ${nom}`);
+        el("span", { class: "aide", text: pa ? pa.nom : "Neutre" }, r);
+      });
+      const meilleur = Math.max(0, ...persos.map(([pid]) => val(pid, f.id)));
+      if ((f.avantages || []).length) {
+        const ul = el("ul", { class: "renom-avantages" }, d);
+        f.avantages.slice().sort((a, b) => a.seuil - b.seuil).forEach(a => { const li = el("li", { class: meilleur >= a.seuil ? "atteint" : "" }, ul); el("b", { text: a.seuil + "+ " }, li); li.appendChild(document.createTextNode(a.texte)); });
+      }
+      if (f.page) el("p", { class: "aide", text: "📖 Livre p. " + f.page }, d);
+    });
+  });
+}
 const joueursDe = k => { if (!k) return []; if (k.id === cid) { const n = Object.values(PJ).map(p => (p.joueur || "").trim()).filter(Boolean); if (n.length) return [...new Set(n)]; } return Array.isArray(k.joueursNoms) ? k.joueursNoms : []; };
 const nomCampagne = k => { if (!k) return ""; const j = joueursDe(k); if (j.length) return j.length > 1 ? j.slice(0, -1).join(", ") + " et " + j[j.length - 1] : j[0]; return k.groupe || k.nom || "Sans nom"; };
 const pjs = () => Object.values(PJ).sort((a, b) => nomEl(a).localeCompare(nomEl(b), "fr"));
@@ -3027,6 +3087,7 @@ function campagneVue(c) {
     el("b", { text: n }, a); el("span", { text: lab }, a);
   });
   if (k.notes) { el("h2", { text: "Notes de campagne" }, c); el("div", { class: "corps", html: md(k.notes) }, c); }
+  sectionRenommee(c, k);
   const act = el("div", { class: "barre", style: "margin-top:24px" }, c);
   bouton(act, "Modifier", () => { edition = { type: "campagne", id: k.id, data: { ...k } }; afficher(); }, "btn ecriture");
   const sup = bouton(act, "Supprimer la campagne", () => {
@@ -3237,8 +3298,19 @@ function formulaire(c) {
   if (type === "pnj" && !id) {
     const l = el("label", { class: "formulaire" }, c); l.appendChild(document.createTextNode("Partir d'un modèle"));
     const s = el("select", {}, l); el("option", { value: "", text: "Fiche vierge" }, s);
-    MODELES.forEach((m, i) => { const o = el("option", { value: i, text: `${m.nom} (FP ${m.fp})` }, s); if (d._modele === i) o.selected = true; });
-    s.onchange = () => { edition.data = s.value === "" ? {} : { ...modeleLangue(MODELES[+s.value]), _modele: +s.value }; afficher(); };
+    const best = bestiaire();
+    if (best.length) {
+      const og = el("optgroup", { label: "Bestiaire de " + nomUnivers() }, s);
+      best.forEach(m => { const o = el("option", { value: "b:" + m.id, text: `${m.nom} (FP ${m.fp || "?"})` }, og); if (d._modele === "b:" + m.id) o.selected = true; });
+    }
+    const og2 = best.length ? el("optgroup", { label: "Modèles de base (SRD)" }, s) : s;
+    MODELES.forEach((m, i) => { const o = el("option", { value: i, text: `${m.nom} (FP ${m.fp})` }, og2); if (d._modele === i) o.selected = true; });
+    s.onchange = () => {
+      if (s.value === "") edition.data = {};
+      else if (s.value.startsWith("b:")) { const m = best.find(x => "b:" + x.id === s.value) || {}; const { id: _i, source, ...rest } = m; edition.data = { ...rest, role: [rest.role, source].filter(Boolean).join("\n\n"), _modele: s.value }; }
+      else edition.data = { ...modeleLangue(MODELES[+s.value]), _modele: +s.value };
+      afficher();
+    };
     el("p", { class: "aide", text: "Modèles adaptés du SRD 5.1 de Wizards of the Coast (licence CC-BY-4.0). Renomme-les et ajuste-les à ton univers." }, c);
   }
   const f = el("form", { class: "formulaire" }, c);
