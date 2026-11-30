@@ -217,3 +217,16 @@ details.renom > summary::-webkit-details-marker { display: none; }
 .renom-avantages li.atteint b { color: var(--suno); }
 
 .lien-livre { color: var(--suno); text-decoration: none; border-bottom: 1px dotted rgba(233,185,73,.6); white-space: nowrap; }
+
+/* Sorts du SRD */
+.lien-sort { font: inherit; color: var(--luno); background: none; border: 0; padding: 0; cursor: pointer; border-bottom: 1px dotted var(--luno); }
+.fiche.lien-sort, .lc-sort-carte { border-bottom: 1px solid var(--bord) !important; color: var(--encre); text-align: left; width: 100%; }
+.lc-sort-fond { position: fixed; inset: 0; z-index: 9998; background: rgba(5,7,15,.72); display: grid; place-items: center; padding: 16px; animation: lc-apparait .16s ease-out; }
+.lc-sort { position: relative; width: min(560px, 100%); max-height: 86vh; overflow: auto; background: var(--voile2); border: 1px solid var(--bord-fort); border-radius: 18px; padding: 20px 20px 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.lc-sort h2 { font: 26px/1.15 var(--display); margin: 2px 0 10px; }
+.lc-sort .trad { margin: 0; color: var(--suno); font-style: normal; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.lc-sort-fermer { position: absolute; top: 10px; right: 10px; }
+.lc-sort-ligne { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 14px; margin: 0 0 12px; }
+.lc-sort-ligne dt { font-size: 12px; color: var(--brume); text-transform: uppercase; letter-spacing: .05em; }
+.lc-sort-ligne dd { margin: 0; }
+.lc-filtres-sorts .rangee select { flex: 1; min-width: 130px; }

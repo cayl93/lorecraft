@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
 <script src="blobs/index.js"></script>
 <script src="lorecraft-supabase.js"></script>
+<script src="lorecraft-srd.js"></script>
 <link rel="stylesheet" href="lorecraft-ergo.css">
 <title>Lorecraft</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2729,10 +2730,10 @@ demarrer();
 <script>
 // ---------- JEU DE RÔLE (D&D 5e) ----------
 (function () {
-const ONGLETS = [["apercu", "Aperçu"], ["presentation", "Présentation"], ["scenes", "Scènes"], ["pnj", "PNJ et monstres"], ["rencontres", "Rencontres"], ["quetes", "Quêtes"], ["boutiques", "Boutiques"], ["generateurs", "Générateurs"], ["ambiance", "Ambiance"], ["campagne", "Campagne"], ["pj", "Personnages"], ["inventaire", "Inventaire"], ["table", "▶ Table"], ["plateau", "Plateau"], ["des", "Dés"], ["journal", "Journal"]];
+const ONGLETS = [["apercu", "Aperçu"], ["presentation", "Présentation"], ["scenes", "Scènes"], ["pnj", "PNJ et monstres"], ["rencontres", "Rencontres"], ["sorts", "Sorts"], ["quetes", "Quêtes"], ["boutiques", "Boutiques"], ["generateurs", "Générateurs"], ["ambiance", "Ambiance"], ["campagne", "Campagne"], ["pj", "Personnages"], ["inventaire", "Inventaire"], ["table", "▶ Table"], ["plateau", "Plateau"], ["des", "Dés"], ["journal", "Journal"]];
 const ONGLETS_CAMPAGNE = ["campagne", "pj", "inventaire", "table", "plateau", "journal"];
 const MODES = [["preparer", "Préparer", "avant la séance"], ["jouer", "Jouer", "pendant la séance"], ["suivi", "Suivi", "après la séance"]];
-const ONGLETS_MODE = { preparer: ["apercu", "scenes", "pnj", "rencontres", "quetes", "boutiques", "presentation", "generateurs"], jouer: ["table", "plateau", "ambiance"], suivi: ["campagne", "pj", "inventaire", "journal"] };
+const ONGLETS_MODE = { preparer: ["apercu", "scenes", "pnj", "rencontres", "sorts", "quetes", "boutiques", "presentation", "generateurs"], jouer: ["table", "plateau", "ambiance"], suivi: ["campagne", "pj", "inventaire", "journal"] };
 const grandEcran = () => !ECRAN_CLASSIQUE;
 let MJ_ONGLET = "scene";
 const modeDe = o => Object.keys(ONGLETS_MODE).find(m => ONGLETS_MODE[m].includes(o)) || "preparer";
@@ -3071,6 +3072,7 @@ function afficher() {
   else if (onglet === "quetes") liste(c, "quete");
   else if (onglet === "boutiques") liste(c, "boutique");
   else if (onglet === "generateurs") generateurs(c);
+  else if (onglet === "sorts") { if (window.LC_SRD) LC_SRD.pageSorts(c); }
   else if (onglet === "inventaire") inventaire(c);
   else if (onglet === "plateau") plateau(c);
   else if (onglet === "ambiance") ambiance(c);
@@ -3326,6 +3328,7 @@ function formulaire(c) {
     }
     const og2 = best.length ? el("optgroup", { label: "Modèles de base (SRD)" }, s) : s;
     MODELES.forEach((m, i) => { const o = el("option", { value: i, text: `${m.nom} (FP ${m.fp})` }, og2); if (d._modele === i) o.selected = true; });
+    if (window.LC_SRD) LC_SRD.champMonstres(c, m => { const { id: _i, source, ...rest } = m; edition.data = { ...rest, role: "Source : SRD 5.2 (CC-BY-4.0). Textes des capacités en anglais.", _modele: "srd:" + m.id }; afficher(); });
     s.onchange = () => {
       if (s.value === "") edition.data = {};
       else if (s.value.startsWith("b:")) { const m = best.find(x => "b:" + x.id === s.value) || {}; const { id: _i, source, ...rest } = m; edition.data = { ...rest, role: [rest.role, source].filter(Boolean).join("\n\n"), _modele: s.value }; }
@@ -3638,6 +3641,7 @@ function blocStats(c, e) {
   if (e.traits) el("div", { class: "corps", html: md(e.traits) }, b);
   if (e.actions) { el("h3", { text: "Actions" }, b); el("div", { class: "corps", html: md(e.actions) }, b); }
   if (e.reactions) { el("h3", { text: "Réactions et actions légendaires" }, b); el("div", { class: "corps", html: md(e.reactions) }, b); }
+  if (window.LC_SRD) LC_SRD.lierSorts(b);
 }
 
 // ---------- table de jeu ----------
