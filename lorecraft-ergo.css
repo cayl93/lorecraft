@@ -1,0 +1,74 @@
+/* Lorecraft : ajustements d'ergonomie (téléphone d'abord). Chargé après les styles de la page. */
+
+/* Boutons de lancement direct dans les listes de scènes et de rencontres */
+.fiche-rangee { display: flex; gap: 6px; align-items: stretch; }
+.fiche-rangee > .fiche { flex: 1; min-width: 0; }
+.lancer-direct { flex: none; min-width: 48px; font-size: 16px; }
+.raccourcis-jdr { margin: 12px 0 4px; }
+
+/* Recherche rapide du wiki : seulement quand le sommaire est replié (téléphone) */
+.recherche-rapide { display: none; }
+
+/* Bouton + flottant (téléphone, MJ) */
+.lc-fab { display: none; }
+
+/* Lignes du temps en liste */
+.grille.en-liste { min-width: 0; width: 100%; }
+.grille.en-liste > div { border-right: 0; }
+.grille.en-liste .tete { position: sticky; top: 0; z-index: 1; background: var(--voile); }
+.grille.en-liste .cellule { width: auto; }
+.grille.en-liste .evt { text-align: left; }
+
+/* Message d'état en bulle quand il est affiché */
+@media (max-width: 760px) {
+  /* En-tête sur une seule ligne */
+  body > header { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
+  body > header .marque { display: none; }
+  body > header .univers { flex: 1; min-width: 0; }
+  body > header .univers select { max-width: none; width: 100%; }
+  body > header .choix-langue { flex: none; }
+  body > header .lc-mj { flex: none; margin: 0; }
+  #etat { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 40; max-width: 90vw; background: var(--voile2); border: 1px solid var(--trait); border-radius: 999px; padding: 6px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.45); pointer-events: none; }
+  #etat:empty { display: none; }
+
+  /* Onglets en barre fixe en bas de l'écran */
+  body > header nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; max-width: none; overflow: visible; border-radius: 0; border: 0; border-top: 1px solid var(--trait); background: rgba(14,17,34,.97); padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); justify-content: space-around; gap: 0; }
+  body > header nav .nav-groupe, body > header nav .nav-sep { display: none; }
+  body > header nav a { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; border-radius: 10px; font-size: 11px; line-height: 1.2; text-align: center; white-space: nowrap; }
+  body > header nav a .ic { font-size: 19px; line-height: 1.1; }
+  body > header nav a .long { display: none; }
+  body > header nav a[aria-current="page"] { background: rgba(233,185,73,.16); color: var(--suno); }
+  body:not(.mode-joueurs):not(.mj-concentre) > main { margin-bottom: calc(58px + env(safe-area-inset-bottom)); }
+  body.mode-joueurs > header nav, body.mj-concentre > header nav { display: none; }
+
+  /* Recherche du wiki en un geste */
+  .recherche-rapide { display: block; flex: 1; min-width: 0; }
+
+  /* Graphe des liens : filtres repliés */
+  #outils-liens #filtres-cat { display: none; }
+  #outils-liens.filtres-ouverts #filtres-cat { display: flex; }
+  #outils-liens input[type=search] { flex: 1; min-width: 0; }
+  #outils-liens .etiquette { display: none; }
+
+  /* Sous-onglets du roman et du jeu de rôle : sur plusieurs lignes plutôt que coupés */
+  nav.sous-onglets { flex-wrap: wrap; overflow: visible; }
+
+  /* Bouton + flottant */
+  body.lc-mj-actif:not(.mode-joueurs):not(.mj-concentre) .lc-fab { display: grid; place-items: center; position: fixed; right: 14px; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 35; width: 54px; height: 54px; border-radius: 50%; border: 0; background: var(--suno); color: #1b1606; font: 600 30px/1 var(--body); box-shadow: 0 8px 22px rgba(0,0,0,.5); cursor: pointer; }
+  body.lc-mj-actif .lc-fab[hidden] { display: none !important; }
+
+  /* Le bouton de connexion flottant ne doit pas cacher la barre */
+  .lc-flottant { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  body.mode-joueurs .lc-flottant { bottom: 84px; }
+}
+
+/* Grand écran : le bouton MJ reste dans la rangée d'en-tête */
+@media (min-width: 761px) {
+  nav a .ic, nav a .court { display: none; }
+}
+
+/* Mode lecteur (joueurs) : pas d'onglets de préparation */
+body.lecteur #onglet-jdr, body.lecteur #onglet-roman { display: none; }
+
+/* Les commandes d'écriture masquées doivent le rester, même dans une rangée flexible */
+.ecriture[hidden] { display: none !important; }

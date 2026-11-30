@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
 <script src="blobs/index.js"></script>
 <script src="lorecraft-supabase.js"></script>
+<link rel="stylesheet" href="lorecraft-ergo.css">
 <title>Lorecraft</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1466,6 +1467,8 @@ $("#recherche-wiki").addEventListener("input", e => { filtreWiki = e.target.valu
 function boutonSommaire(parent) {
   const b = el("button", { class: "btn bouton-sommaire", text: "☰ Sommaire" }, parent);
   b.onclick = () => { $("#sommaire").dataset.ferme = "false"; };
+  const q = el("input", { type: "search", class: "recherche-rapide", placeholder: "🔎 Chercher un article", "aria-label": "Chercher un article" }, parent);
+  q.onfocus = () => { $("#sommaire").dataset.ferme = "false"; const r = $("#recherche-wiki"); setTimeout(() => r.focus(), 0); };
 }
 $("#liste-articles").addEventListener("click", e => { if (e.target.tagName === "A") $("#sommaire").dataset.ferme = "true"; });
 
@@ -1554,11 +1557,20 @@ function pageArticle(id, edition) {
   const f = el("form", { class: "rangee ecriture", style: "margin-top:10px" }, p);
   el("span", { class: "aide", text: a.nom }, f);
   const rel = el("input", { type: "text", id: "lien-rel", placeholder: "relation (ex. règne sur)", "aria-label": "Relation", style: "flex:1;min-width:140px" }, f);
-  const sel = el("select", { id: "lien-cible", "aria-label": "Article lié" }, f);
-  el("option", { value: "", text: "Choisir un article…" }, sel);
-  Object.values(ART).filter(x => x.id !== id).sort((x, y) => x.nom.localeCompare(y.nom, "fr")).forEach(x => el("option", { value: x.id, text: x.nom }, sel));
+  // Champ avec suggestions : on tape quelques lettres au lieu de parcourir une longue liste.
+  const candidats = Object.values(ART).filter(x => x.id !== id).sort((x, y) => x.nom.localeCompare(y.nom, "fr"));
+  const sel = el("input", { type: "search", id: "lien-cible", list: "lien-choix", placeholder: "Article à lier…", "aria-label": "Article lié", autocomplete: "off", style: "flex:1;min-width:140px" }, f);
+  const dl = el("datalist", { id: "lien-choix" }, f);
+  candidats.forEach(x => el("option", { value: x.nom }, dl));
   el("button", { class: "btn", text: "Lier" }, f);
-  f.onsubmit = e => { e.preventDefault(); if (!sel.value) return; ecrireLiens([...LIENS, { de: id, vers: sel.value, rel: rel.value.trim() || "lié à" }]); };
+  f.onsubmit = e => {
+    e.preventDefault();
+    const q = sansAccent(sel.value.trim()); if (!q) return;
+    const exact = candidats.filter(x => sansAccent(x.nom) === q), debut = candidats.filter(x => sansAccent(x.nom).startsWith(q));
+    const cible = exact[0] || (debut.length === 1 ? debut[0] : null);
+    if (!cible) { etat(debut.length ? "Plusieurs articles correspondent : précise le nom." : "Aucun article de ce nom.", true); return; }
+    ecrireLiens([...LIENS, { de: id, vers: cible.id, rel: rel.value.trim() || "lié à" }]);
+  };
 
   sectionCitations(id, p);
   const rc = window.CARTE ? CARTE.reperesDe(id) : [];
@@ -1965,6 +1977,11 @@ function pageSauvegarde() {
   const b2 = el("button", { class: "btn", type: "button", text: "Télécharger le wiki (.md)" }, p);
   b2.onclick = () => telecharger(nomF + "-wiki.md", exportMarkdown());
   if (!peutEcrire) return;
+  if (window.LORECRAFT && LORECRAFT.panneauImport) {
+    el("h2", { text: "Importer depuis la version Claude" }, p);
+    el("p", { class: "aide", text: "Fichiers .json de sauvegarde et .zip d'images venant de la version Lorecraft sur Claude." }, p);
+    el("button", { class: "btn", type: "button", text: "Importer…" }, p).onclick = () => LORECRAFT.panneauImport();
+  }
   el("h2", { text: "Restaurer une sauvegarde" }, p);
   el("p", { class: "aide", text: "Écrit le contenu d'une sauvegarde dans " + nomUnivers() + ". Les documents portant le même identifiant sont remplacés ; les autres ne sont pas touchés. Pour dupliquer un univers, crée d'abord un univers vide puis restaure-y la sauvegarde." }, p);
   const zone = el("div", { class: "formulaire" }, p);
@@ -2246,9 +2263,34 @@ function construireFiltresLignes() {
     b.onclick = () => { lignesMasquees.has(l.id) ? lignesMasquees.delete(l.id) : lignesMasquees.add(l.id); ecrire("lorecraft-lignes-masquees", [...lignesMasquees]); construireFiltresLignes(); construireGrille(); };
   });
 }
+function ecranEtroit() { return window.matchMedia("(max-width: 700px)").matches; }
+window.matchMedia("(max-width: 700px)").addEventListener("change", () => { try { construireGrille(); } catch (e) {} });
 function construireGrille() {
   const g = $("#grille"); g.innerHTML = "";
   const lignes = CHRONO.lignes.filter(l => !lignesMasquees.has(l.id));
+  g.classList.toggle("en-liste", ecranEtroit());
+  if (ecranEtroit()) {
+    // Sur téléphone : une ère après l'autre, les événements des lignes visibles en liste.
+    g.style.gridTemplateColumns = "minmax(0, 1fr)";
+    CHRONO.eres.forEach(e => {
+      const evs = CHRONO.evenements.filter(v => v.ere === e.id && lignes.some(l => l.id === v.ligne)).sort((a, b) => cleDate(a.date) - cleDate(b.date));
+      const d = el("div", { class: "tete" + (e.faille ? " faille" : "") }, g);
+      d.appendChild(document.createTextNode(e.nom)); el("small", { text: e.n }, d);
+      if (e.article && ART[e.article]) d.onclick = () => { location.hash = "#a-" + e.article; };
+      const c = el("div", { class: "cellule" }, g);
+      evs.forEach(v => {
+        const l = ligneDe(v.ligne);
+        const b = el("button", { class: "evt" + (v.flou ? " flou" : "") + (evtChoisi === v.id ? " choisi" : ""), style: `--c:${l.c}`, text: v.titre, "data-id": v.id }, c);
+        el("small", { class: "date-evt", text: [l.nom, texteDate(v.date)].filter(Boolean).join(" · ") }, b);
+        b.onclick = () => choisirEvt(v.id);
+      });
+      if (!evs.length) el("span", { class: "aide", text: "Aucun événement sur les lignes affichées." }, c);
+    });
+    const cal = vueChrono === "calendrier";
+    g.hidden = cal; $("#calendrier").hidden = !cal;
+    if (cal) construireCalendrier();
+    return;
+  }
   g.style.gridTemplateColumns = `150px repeat(${CHRONO.eres.length}, auto)`;
   el("div", { class: "coin", text: "Ordre des ères, pas à l'échelle" }, g);
   CHRONO.eres.forEach(e => {
@@ -2991,6 +3033,13 @@ function apercu(c) {
   el("p", { class: "aide", text: "Repères : l'univers, c'est ton monde (wiki, carte). Une histoire, c'est une aventure dans ce monde. Une campagne, c'est un groupe de joueurs qui la vit, avec sa table, son plateau et son journal." }, c);
   el("h1", { text: h.titre || "Sans titre" }, c);
   el("p", { class: "trad", text: [`Niveau ${h.niveau || 1}`, `${h.joueurs || 4} joueurs`, h.ton].filter(Boolean).join(" · ") }, c);
+  if (peutEcrire) {
+    const rapide = el("div", { class: "barre raccourcis-jdr" }, c);
+    if (camp()) bouton(rapide, "▶ Reprendre la partie", () => aller("table"), "btn or");
+    else bouton(rapide, "▶ Créer une campagne pour jouer", () => aller("campagne"), "btn or");
+    bouton(rapide, "Scènes", () => aller("scenes"));
+    bouton(rapide, "Rencontres", () => aller("rencontres"));
+  }
   if (h.pitch) el("div", { class: "corps resume", html: md(h.pitch) }, c);
   const cartes = el("div", { class: "cartes", style: "margin-top:16px" }, c);
   [["scenes", "scene", "scènes"], ["pnj", "pnj", "PNJ et monstres"], ["rencontres", "rencontre", "rencontres"], ["campagne", "", "campagnes"]].forEach(([o, t, lab]) => {
@@ -3005,10 +3054,6 @@ function apercu(c) {
     try { await navigator.clipboard.writeText(texteExport); etat("Module copié"); } catch (e) { etat("Copie automatique refusée : sélectionne le texte ci-dessous.", true); }
     afficher();
   });
-  const sup = bouton(act, "Supprimer l'histoire", () => {
-    if (sup.dataset.confirme !== "1") { sup.dataset.confirme = "1"; sup.textContent = "Confirmer : tout supprimer"; return; }
-    supprimerHistoire();
-  }, "btn danger ecriture");
   if (texteExport) {
     el("h2", { text: "Module en texte" }, c);
     const ta = el("textarea", { rows: 12, readonly: true, "aria-label": "Module en texte" }, c); ta.value = texteExport;
@@ -3189,6 +3234,12 @@ function formulaire(c) {
       if (await sauver(() => db.doc(CH(chemin)).delete(), "Supprimé")) { delete EL[id]; delete PJ[id]; edition = null; vueEl = null; afficher(); }
     }, "btn danger"); sup.style.marginLeft = "auto";
   }
+  if (id && type === "histoire") {
+    const sup = bouton(r, "Supprimer l'histoire", () => {
+      if (sup.dataset.confirme !== "1") { sup.dataset.confirme = "1"; sup.textContent = "Confirmer : tout supprimer"; return; }
+      edition = null; supprimerHistoire();
+    }, "btn danger"); sup.style.marginLeft = "auto";
+  }
   f.onsubmit = async e => {
     e.preventDefault();
     const data = {}; for (const k in lecteurs) data[k] = lecteurs[k]();
@@ -3234,7 +3285,20 @@ function liste(c, type) {
   if (!items.length) { el("p", { class: "aide", text: "Rien pour l'instant." }, c); return; }
   const g = el("div", { class: "fiches" }, c);
   items.forEach(e => {
-    const f = bouton(g, "", () => {
+    let rangee = g;
+    if (peutEcrire && (type === "scene" || type === "rencontre")) {
+      rangee = el("div", { class: "fiche-rangee" }, g);
+      setTimeout(() => {
+        const go = bouton(rangee, "▶", () => {
+          if (!camp()) { etat("Choisis d'abord une campagne.", true); aller("campagne"); return; }
+          onglet = "table"; ecrire("lorecraft-jdr-onglet", "table"); vueEl = null;
+          if (type === "scene") jouerScene(e.id); else lancer(e);
+        }, "btn or lancer-direct");
+        go.setAttribute("aria-label", (type === "scene" ? "Jouer la scène " : "Lancer la rencontre ") + nomEl(e));
+        go.title = type === "scene" ? "Jouer cette scène" : "Lancer à la table";
+      }, 0);
+    }
+    const f = bouton(rangee, "", () => {
       if (type === "pj") { if (!peutEcrire) return; edition = { type, id: e.id, data: { ...e } }; } else vueEl = e.id;
       afficher();
     }, "fiche");
@@ -3524,7 +3588,12 @@ function vueTel(r) {
     s.onchange = () => { TEL_PJ = s.value; ecrire("lorecraft-tel-pj", TEL_PJ); vueJoueurs(); };
   }
   const corps = el("div", { class: "tel-corps" }, r);
-  if (!h || !k) { el("div", { class: "message", html: "<h2>Pas encore de partie</h2><p>Le MJ n'a pas encore lancé la partie. Cette page se mettra à jour toute seule.</p>" }, corps); return; }
+  if (!h || !k) {
+    const m = el("div", { class: "message", html: "<h2>Pas encore de partie</h2><p>Le MJ n'a pas encore lancé la partie. Cette page se mettra à jour toute seule. En attendant, explore l'univers.</p>" }, corps);
+    const r2 = el("div", { class: "barre", style: "justify-content:center" }, m);
+    [["#wiki", "📖 Wiki"], ["#carte", "🗺 Carte"], ["#chronologie", "⏳ Lignes du temps"]].forEach(([hh, t]) => el("a", { class: "btn", href: hh, text: t }, r2));
+    return;
+  }
   const cs = (T.combattants || []).filter(c => !c.cache);
   const moi = cs.find(c => c.ref && c.ref === TEL_PJ);
   const monTour = moi && moi.id === T.actif;
@@ -3592,8 +3661,8 @@ function vueTel(r) {
     el("p", { class: "aide", text: "Ces jets restent sur ton téléphone." }, corps);
   }
   const nav = el("nav", { class: "tel-nav", "aria-label": "Sections" }, r);
-  [["scene", "🖼", "Scène"], ["combat", "⚔", "Combat"], ["savoir", "📖", "Savoir"]].forEach(([id, ic, lab]) => {
-    const b = bouton(nav, "", () => { TEL_ONGLET = id; vueJoueurs(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { text: ic }, b); el("small", { text: lab }, b);
+  [["scene", "🖼", "Scène"], ["combat", "⚔", "Combat"], ["savoir", "📖", "Savoir"], ["univers", "🌍", "Univers"]].forEach(([id, ic, lab]) => {
+    const b = bouton(nav, "", () => { if (id === "univers") { location.hash = "#wiki"; return; } TEL_ONGLET = id; vueJoueurs(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { text: ic }, b); el("small", { text: lab }, b);
     if (id === o) b.setAttribute("aria-current", "page");
     if (id === "combat" && monTour && o !== "combat") b.classList.add("alerte");
   });
@@ -6281,5 +6350,6 @@ window.CARTE = { afficher: () => afficher(), pret, changerUnivers, reperesDe, ou
 if (db) pret();
 })();
 </script>
+<script src="lorecraft-ergo.js"></script>
 </body>
 </html>

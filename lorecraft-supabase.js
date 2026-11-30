@@ -201,7 +201,7 @@
 
   const caps = { db, user, assets, downloads };
   window.claude = Object.freeze({ use: async nom => (nom === "db" ? (await sb(), db) : caps[nom] || null) });
-  window.LORECRAFT = { blobUrl, sb, estMJ, ecrireDoc, assets };
+  window.LORECRAFT = { blobUrl, sb, estMJ, ecrireDoc, assets, panneauImport: (...a) => panneauImport(...a) };
 
   // ---------- connexion MJ ----------
   async function connexion() {
@@ -220,7 +220,7 @@
     const mj = await estMJ();
     const c = await sb();
     const { data } = await c.auth.getSession();
-    if (mj) { b.textContent = "MJ · déconnexion"; b.onclick = deconnexion; }
+    if (mj) { b.textContent = "MJ ✓"; b.title = "Connecté comme MJ · toucher pour se déconnecter"; b.setAttribute("aria-label", "Connecté comme MJ, se déconnecter"); b.onclick = () => { if (confirm("Te déconnecter du mode MJ ?")) deconnexion(); }; }
     else if (data && data.session) { b.textContent = "Compte non MJ · déconnexion"; b.onclick = deconnexion; }
     else { b.textContent = "Connexion MJ"; b.onclick = connexion; }
     if (!mj) { b.classList.add("lc-flottant"); document.body.appendChild(b); }
@@ -229,7 +229,6 @@
       if (ev === "SIGNED_IN" && s && !sessionStorage.getItem("lc-recharge")) { sessionStorage.setItem("lc-recharge", "1"); location.hash = ""; location.reload(); }
       if (ev === "SIGNED_OUT") sessionStorage.removeItem("lc-recharge");
     });
-    if (mj) lienMigration(h);
   }
 
   // ---------- import de la migration (une seule fois) ----------
