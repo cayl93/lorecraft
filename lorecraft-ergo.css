@@ -309,3 +309,46 @@ details.renom > summary::-webkit-details-marker { display: none; }
 body.mode-tel .perso-app ~ * { display: none; }
 body:has(.perso-app) .lc-flottant { display: none; }
 .perso-invit h3 { text-transform: none; letter-spacing: 0; }
+
+/* ---------- Jets avec dés réels et détail des calculs ---------- */
+.perso-tuile { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border: 1px solid var(--trait); border-radius: 12px; background: var(--voile); text-align: center; color: var(--encre); font: inherit; cursor: pointer; }
+.perso-tuile small { color: var(--brume); font-size: 11.5px; }
+.perso-tuile b { font: 22px var(--display); color: var(--suno); }
+.perso-tuile[aria-pressed="true"] { border-color: var(--suno); }
+.perso-formule { font-size: 14.5px; color: var(--encre); background: var(--voile2); border-left: 3px solid var(--luno); border-radius: 0 8px 8px 0; padding: 7px 10px; margin: 8px 0; }
+.perso-calculs p, .perso-bloc-corps > p { font-size: 14px; margin: 4px 0; }
+.perso-mini-formule { display: block; width: 100%; color: var(--brume); font-size: 12px; }
+.perso-liste-comp li { flex-wrap: wrap; }
+.perso-jets h4 { margin: 14px 0 6px; color: var(--brume); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+.perso-jets-liste { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.perso-jets-liste.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.perso-jet-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 12px; min-height: 48px; border: 1px solid var(--trait); border-radius: 12px; background: var(--voile2); color: var(--encre); text-align: left; font: inherit; cursor: pointer; }
+.perso-jet-btn small { color: var(--brume); font-size: 12.5px; }
+.perso-jet-btn.maitrise b { color: var(--suno); }
+.perso-jet { max-width: 560px; }
+.perso-avantage { border: 1px solid var(--trait); border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: var(--voile2); }
+.perso-avantage.av { border-color: #9ccc65; background: color-mix(in srgb, #9ccc65 12%, var(--voile2)); }
+.perso-avantage.des { border-color: var(--alerte); background: color-mix(in srgb, var(--alerte) 12%, var(--voile2)); }
+.perso-avantage ul { margin: 6px 0 0; padding-left: 4px; list-style: none; font-size: 14px; }
+.perso-options { margin: 8px 0; }
+.perso-options summary { cursor: pointer; color: var(--luno); padding: 6px 0; }
+.perso-saisie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.perso-de { width: 64px; min-height: 48px; font: 22px var(--display); text-align: center; color: var(--encre); background: var(--nuit); border: 2px solid var(--trait); border-radius: 12px; }
+.perso-de:focus { border-color: var(--suno); outline: none; }
+.perso-de.invalide { border-color: var(--alerte); }
+.perso-resultat { margin: 10px 0; }
+.perso-total { display: inline-block; font: 34px var(--display); color: var(--suno); margin-right: 10px; }
+.perso-crit { color: #9ccc65; font-weight: 700; }
+.perso-groupe { border-top: 1px solid var(--trait); padding: 8px 0; }
+.perso-groupe-tete { display: flex; align-items: center; gap: 10px; }
+.perso-groupe-tete b { font: 18px var(--display); color: var(--suno); }
+.perso-ajout { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--trait); }
+.perso-ajout input, .perso-ajout select { font: inherit; color: var(--encre); background: var(--voile2); border: 1px solid var(--trait); border-radius: 8px; padding: 8px; min-height: 42px; width: 70px; }
+.perso-ajout select { width: auto; }
+.perso-desgrille .perso-de { width: 52px; min-height: 44px; font-size: 18px; }
+.perso-serie { color: var(--suno); font-weight: 600; }
+.perso-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.perso-etats .puce[aria-pressed="true"] { background: var(--alerte); color: #1a0a08; border-color: var(--alerte); }
+.perso-etats .puce { min-height: 34px; }
+.perso-jet-fond .lc-sort { max-height: 92vh; overflow: auto; }
+.perso-explication { margin-top: 0; }

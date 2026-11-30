@@ -119,5 +119,21 @@
     { id: "worgen", nom: "Worgen", tailles: ["Moyenne"], camp: "Alliance" }
   ].map(o => ({ vitesse: 9, ...o, article: "regle-origine-" + o.id }));
 
-  window.LC_REGLES = { CARACS, COMPETENCES, TOUTES, CLASSES, SOUS_SRD, ESPECES, HISTORIQUES_SRD, DONS_ORIGINE_SRD, WOW_CLASSES, WOW_ORIGINES, emplacements, PREP_COMPLET };
+  // Compléments mécaniques (règles 2024) utilisés pour les calculs automatiques.
+  const EXTRA = {
+    barbarian: { profArmes: "guerre", maitrises: n => n >= 10 ? 4 : n >= 4 ? 3 : 2 },
+    bard: { profArmes: "courantes", expertise: n => n >= 9 ? 4 : n >= 2 ? 2 : 0 },
+    cleric: { profArmes: "courantes", ordre: { niv: 1, label: "Ordre divin", choix: ["Protecteur", "Thaumaturge"] } },
+    druid: { profArmes: "courantes", ordre: { niv: 1, label: "Ordre primitif", choix: ["Magicien", "Gardien"] } },
+    fighter: { profArmes: "guerre", maitrises: n => n >= 16 ? 6 : n >= 10 ? 5 : n >= 4 ? 4 : 3, style: 1 },
+    monk: { profArmes: "moine" },
+    paladin: { profArmes: "guerre", maitrises: () => 2, style: 2 },
+    ranger: { profArmes: "guerre", maitrises: () => 2, style: 2, expertise: n => n >= 9 ? 3 : n >= 2 ? 1 : 0 },
+    rogue: { profArmes: "roublard", maitrises: () => 2, expertise: n => n >= 6 ? 4 : 2 },
+    sorcerer: { profArmes: "courantes" }, warlock: { profArmes: "courantes" }, wizard: { profArmes: "courantes" }
+  };
+  Object.entries(EXTRA).forEach(([k, v]) => Object.assign(CLASSES[k], v));
+  const STYLES_SRD = ["Archerie", "Défense", "Combat avec une arme à deux mains", "Combat à deux armes"];
+  const TYPES_DEGATS = ["acide", "contondants", "feu", "force", "foudre", "froid", "nécrotiques", "perforants", "poison", "psychiques", "radiants", "tonnerre", "tranchants", "soins"];
+  window.LC_REGLES = { EXTRA, STYLES_SRD, TYPES_DEGATS, CARACS, COMPETENCES, TOUTES, CLASSES, SOUS_SRD, ESPECES, HISTORIQUES_SRD, DONS_ORIGINE_SRD, WOW_CLASSES, WOW_ORIGINES, emplacements, PREP_COMPLET };
 })();

@@ -115,51 +115,181 @@
   // ---------- calcul de la fiche ----------
   const pbDe = n => 2 + Math.floor((Math.max(1, n) - 1) / 4);
   function niveauxASI(F) { const c = classeBase(F); return (c && c.asi) || [4, 8, 12, 16, 19]; }
-  function scores(F) {
-    const s = {};
-    R.CARACS.forEach(([id]) => { s[id] = Number((F.base || {})[id]) || 0; });
-    Object.entries(F.bonus || {}).forEach(([k, v]) => { if (s[k] !== undefined) s[k] += Number(v) || 0; });
-    (F.asi || []).filter(a => a && a.niv <= F.niveau && a.type === "carac").forEach(a => Object.entries(a.carac || {}).forEach(([k, v]) => { if (s[k] !== undefined) s[k] = Math.min(20, s[k] + (Number(v) || 0)); }));
-    return s;
+  // Valeurs de départ des caractéristiques (avant bonus).
+  function pool(F) {
+    if (F.methode === "des") return (F.desDetail || []).map(d => totalDes(d)).filter(Boolean).sort((a, b) => b - a);
+    return STANDARD;
   }
+  function totalDes(d) { const v = (d || []).map(Number).filter(x => x >= 1 && x <= 6); if (v.length < 4) return 0; const s = [...v].sort((a, b) => b - a); return s[0] + s[1] + s[2]; }
+  function scoresDetail(F) {
+    const det = {};
+    R.CARACS.forEach(([id]) => { det[id] = [[Number((F.base || {})[id]) || 0, F.methode === "achat" ? "achat de points" : F.methode === "des" ? "jet de dés" : "tableau standard"]]; });
+    Object.entries(F.bonus || {}).forEach(([k, v]) => { if (det[k] && v) det[k].push([Number(v), "historique"]); });
+    (F.asi || []).filter(a => a && a.niv <= F.niveau && a.type === "carac").forEach(a => Object.entries(a.carac || {}).forEach(([k, v]) => { if (det[k] && v) det[k].push([Number(v), "amélioration niv. " + a.niv]); }));
+    const s = {};
+    R.CARACS.forEach(([id]) => { s[id] = Math.min(20, det[id].reduce((a, [v]) => a + v, 0)); });
+    return { s, det };
+  }
+  function scores(F) { return scoresDetail(F).s; }
   function dons(F) {
     const h = histDe(F); const l = [];
     if (h && h.don) l.push({ nom: h.don, origine: "Historique" });
     if (F.donEspece) l.push({ nom: F.donEspece, origine: "Espèce" });
+    if (F.style) l.push({ nom: F.style, origine: "Style de combat" });
     (F.asi || []).filter(a => a && a.niv <= F.niveau && a.type === "don" && a.don).forEach(a => l.push({ nom: a.don, origine: "Niveau " + a.niv }));
     return l;
   }
+  const aDon = (F, debut) => dons(F).some(d => sansAcc(d.nom).startsWith(sansAcc(debut)));
   function competences(F) {
     const h = histDe(F); const set = new Set(F.comps || []);
     (h ? h.comps : []).forEach(c => set.add(c));
     if (F.compEspece) set.add(F.compEspece);
+    if (F.classe === "cleric" && F.ordre === "Protecteur") {} // armures et armes seulement
     return set;
+  }
+  // Formule lisible : [[valeur, libellé], …] → « 10 (base) + 2 (Dex) = 12 »
+  function formule(parts, total) {
+    const l = parts.filter(([v]) => v !== 0 || parts.length === 1);
+    const txt = l.map(([v, lab], i) => (i === 0 ? (v < 0 ? "−" + Math.abs(v) : String(v)) : (v < 0 ? " − " + Math.abs(v) : " + " + v)) + (lab ? ` (${lab})` : "")).join("");
+    return txt + " = " + (total ?? l.reduce((a, [v]) => a + v, 0));
+  }
+  const somme = parts => parts.reduce((a, [v]) => a + v, 0);
+  const val = parts => ({ v: somme(parts), parts, f: formule(parts) });
+  const ARMES = () => (D.srd && D.srd.armes) || [];
+  function maitriseArme(F, a) {
+    const c = classeBase(F); const p = c && c.profArmes;
+    if (a.simple) return true;
+    if (p === "guerre") return true;
+    if ((F.classe === "cleric" && F.ordre === "Protecteur") || (F.classe === "druid" && F.ordre === "Gardien")) return true;
+    if (p === "roublard") return a.props.includes("finesse") || a.props.includes("légère");
+    if (p === "moine") return a.props.includes("légère");
+    return false;
+  }
+  const deArtsMartiaux = n => n >= 17 ? 12 : n >= 11 ? 10 : n >= 5 ? 8 : 6;
+  const bonusRage = n => n >= 16 ? 4 : n >= 9 ? 3 : 2;
+  const TYPES_EN = { acid: "acide", bludgeoning: "contondants", cold: "froid", fire: "feu", force: "force", lightning: "foudre", necrotic: "nécrotiques", piercing: "perforants", poison: "poison", psychic: "psychiques", radiant: "radiants", slashing: "tranchants", thunder: "tonnerre" };
+  const TYPES_FR = { acide: "acide", contondant: "contondants", froid: "froid", feu: "feu", force: "force", foudre: "foudre", necrotique: "nécrotiques", perforant: "perforants", poison: "poison", psychique: "psychiques", radiant: "radiants", tranchant: "tranchants", tonnerre: "tonnerre" };
+  // Dégâts et mode d'un sort, lus dans sa description (SRD en anglais ou résumé PHB en français).
+  function analyseSort(sp, n) {
+    const t = String(sp.desc || "").replace(/\*/g, "");
+    const groupes = [];
+    let m; const reEn = /(\d+)d(\d+)(?:\s*\+\s*(\d+))?\s+(Acid|Bludgeoning|Cold|Fire|Force|Lightning|Necrotic|Piercing|Poison|Psychic|Radiant|Slashing|Thunder)\s+damage/gi;
+    while ((m = reEn.exec(t))) groupes.push({ n: +m[1], f: +m[2], type: TYPES_EN[m[4].toLowerCase()], bonus: m[3] ? [[+m[3], "fixe"]] : undefined });
+    const reFr = /(\d+)d(\d+)\s+(?:points de\s+)?dégâts\s+(?:de\s+|d')?(acide|contondants?|froid|feu|force|foudre|nécrotiques?|perforants?|poison|psychiques?|radiants?|tranchants?|tonnerre)/gi;
+    while ((m = reFr.exec(t))) groupes.push({ n: +m[1], f: +m[2], type: TYPES_FR[sansAcc(m[3]).replace(/s$/, "")] || m[3] });
+    const soin = /regains?\s+(?:a number of )?Hit Points|récupère\w*\s+.*points de vie|regagne/i.test(t) && !groupes.length;
+    if (soin) { const s = t.match(/(\d+)d(\d+)/); if (s) groupes.push({ n: +s[1], f: +s[2], type: "soins", plusCarac: true }); }
+    const vus = new Set(); const uniques = groupes.filter(g => { const k = g.n + "d" + g.f + g.type; if (vus.has(k)) return false; vus.add(k); return true; }).slice(0, 3);
+    let mode = null, car = null;
+    if (/spell attack|attaque de sort/i.test(t)) mode = "attaque";
+    const sv = t.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw/i) || t.match(/sauvegarde d[e']\s*(Force|Dextérité|Constitution|Intelligence|Sagesse|Charisme)/i);
+    if (!mode && sv) { mode = "sauvegarde"; car = CAR_PAR_NOM[sansAcc(sv[1])]; }
+    // Amélioration des sorts mineurs aux niveaux 5, 11 et 17.
+    if (sp.niveau === 0 && uniques.length) { const k = n >= 17 ? 4 : n >= 11 ? 3 : n >= 5 ? 2 : 1; uniques[0] = { ...uniques[0], n: uniques[0].n * k, palier: k > 1 }; }
+    return { mode, car, groupes: uniques };
   }
   function calculer(F) {
     const n = Math.max(1, Math.min(20, Number(F.niveau) || 1));
     const c = classeBase(F) || { de: 8, sauv: [], nom: "?" };
-    const s = scores(F); const m = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, mod(v)]));
+    const { s, det: detCar } = scoresDetail(F);
+    const m = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, mod(v)]));
     const pb = pbDe(n); const esp = especeDe(F) || {};
-    const ds = dons(F).map(d => sansAcc(d.nom));
-    const robuste = ds.some(d => d.startsWith("robuste"));
-    const pv = Math.max(1, c.de + m.con + (n - 1) * (c.de / 2 + 1 + m.con) + n * (esp.pvParNiveau || (/^nain/.test(sansAcc(esp.nom)) ? 1 : 0)) + (robuste ? 2 * n : 0));
-    let ca; const arm = (D.srd.armures || []).find(a => a.id === F.armure);
-    if (arm) ca = arm.ac_base + (arm.ac_add_dexmod ? (arm.ac_cap_dexmod != null ? Math.min(m.dex, arm.ac_cap_dexmod) : m.dex) : 0);
-    else ca = 10 + m.dex + (c.nu ? m[c.nu] : 0);
-    if (F.bouclier) ca += 2;
-    const comps = competences(F);
-    const comp = Object.fromEntries(R.COMPETENCES.map(([id, , car]) => [id, m[car] + (comps.has(id) ? pb : 0) + ((F.expertises || []).includes(id) ? pb : 0)]));
-    const sauv = Object.fromEntries(R.CARACS.map(([id]) => [id, m[id] + (c.sauv.includes(id) ? pb : 0)]));
-    const init = m.dex + (ds.some(d => d.startsWith("vigilant")) ? pb : 0);
-    const sp = c.sorts;
-    const empl = R.emplacements(F.classe, n);
-    let vitesse = esp.vitesse || 9; if (/sylvestre/i.test(F.lignee || "")) vitesse = 10.5;
-    return {
-      n, pb, s, m, pv: Math.floor(pv), ca, comp, comps, sauv, init, vitesse,
-      perception: 10 + comp.perception,
-      sorts: sp ? { carac: sp.carac, dd: 8 + pb + m[sp.carac], att: pb + m[sp.carac], mineurs: sp.mineurs(n), prep: sp.prep(n), empl, maxNiv: empl.length, liste: sp.liste } : null
+    const ab = id => CAR[id].ab;
+    // Points de vie
+    const pvParts = [[c.de, `niv. 1 : maximum du d${c.de}`], [m.con, "Con, niv. 1"]];
+    for (let i = 2; i <= n; i++) {
+      const jet = F.pvMode === "des" ? Number((F.pvDes || {})[i]) : 0;
+      pvParts.push(jet >= 1 && jet <= c.de ? [jet, `jet niv. ${i}`] : [c.de / 2 + 1, `moyenne niv. ${i}`]);
+      pvParts.push([m.con, `Con niv. ${i}`]);
+    }
+    if (esp.pvParNiveau) pvParts.push([n * esp.pvParNiveau, "robustesse naine"]);
+    if (aDon(F, "robuste")) pvParts.push([2 * n, "don Robuste"]);
+    if (F.classe === "sorcerer" && /draconique/i.test(F.sousClasse || "") && n >= 3) pvParts.push([n, "résilience draconique"]);
+    const pv = val(pvParts.map(([v, l]) => [Math.floor(v), l])); pv.v = Math.max(n, pv.v);
+    // Classe d'armure
+    const arm = (D.srd.armures || []).find(a => a.id === F.armure);
+    let caParts;
+    if (arm) {
+      const dex = arm.ac_add_dexmod ? (arm.ac_cap_dexmod != null ? Math.min(m.dex, arm.ac_cap_dexmod) : m.dex) : 0;
+      caParts = [[arm.ac_base, NOMS_ARMURES[arm.id] || arm.name], [dex, arm.ac_add_dexmod ? "Dex" + (arm.ac_cap_dexmod != null ? " max " + arm.ac_cap_dexmod : "") : ""]];
+      if (F.style === "Défense") caParts.push([1, "style Défense"]);
+    } else if (F.classe === "sorcerer" && /draconique/i.test(F.sousClasse || "") && n >= 3) caParts = [[10, "base"], [m.dex, "Dex"], [m.cha, "Cha, résilience draconique"]];
+    else caParts = [[10, "base"], [m.dex, "Dex"]].concat(c.nu && !(c.nu === "sag" && F.bouclier) ? [[m[c.nu], ab(c.nu) + ", défense sans armure"]] : []);
+    if (F.bouclier) caParts.push([2, "bouclier"]);
+    const ca = val(caParts);
+    // Compétences, sauvegardes, initiative
+    const comps = competences(F); const exp = new Set(F.expertises || []);
+    const touche = F.classe === "bard" && n >= 2 ? Math.floor(pb / 2) : 0;
+    const comp = Object.fromEntries(R.COMPETENCES.map(([id, , car]) => {
+      const p = [[m[car], ab(car)]];
+      if (comps.has(id)) p.push([pb, "maîtrise"]); else if (touche) p.push([touche, "touche-à-tout"]);
+      if (comps.has(id) && exp.has(id)) p.push([pb, "expertise"]);
+      if ((F.classe === "cleric" && F.ordre === "Thaumaturge" && (id === "arcanes" || id === "religion")) || (F.classe === "druid" && F.ordre === "Magicien" && (id === "arcanes" || id === "nature"))) p.push([Math.max(1, m.sag), "ordre " + F.ordre]);
+      return [id, { ...val(p), prof: comps.has(id), exp: comps.has(id) && exp.has(id) }];
+    }));
+    const sauv = Object.fromEntries(R.CARACS.map(([id]) => [id, { ...val([[m[id], ab(id)]].concat(c.sauv.includes(id) ? [[pb, "maîtrise"]] : [])), prof: c.sauv.includes(id) }]));
+    const initParts = [[m.dex, "Dex"]];
+    if (aDon(F, "vigilant")) initParts.push([pb, "don Vigilant"]);
+    if (touche) initParts.push([touche, "touche-à-tout"]);
+    const init = val(initParts);
+    const perception = val([[10, "base"], [comp.perception.v, "Perception"]]);
+    // Vitesse (en mètres)
+    const vParts = [[esp.vitesse || 9, (esp.nom || "espèce")]];
+    if (/sylvestre/i.test(F.lignee || "")) vParts[0] = [10.5, "elfe sylvestre"];
+    if (F.classe === "barbarian" && n >= 5 && !(arm && !arm.ac_add_dexmod)) vParts.push([3, "déplacement rapide"]);
+    if (F.classe === "monk" && n >= 2 && !arm && !F.bouclier) vParts.push([n >= 18 ? 9 : n >= 14 ? 7.5 : n >= 10 ? 6 : n >= 6 ? 4.5 : 3, "déplacement sans armure"]);
+    const vitesse = val(vParts); vitesse.f = vitesse.f.replace(/\./g, ",") + " m";
+    // Sorts
+    const sp = c.sorts; let sorts = null;
+    if (sp) {
+      const empl = R.emplacements(F.classe, n);
+      const mineursBonus = (F.classe === "cleric" && F.ordre === "Thaumaturge") || (F.classe === "druid" && F.ordre === "Magicien") ? 1 : 0;
+      sorts = { carac: sp.carac, dd: val([[8, "base"], [pb, "maîtrise"], [m[sp.carac], ab(sp.carac)]]), att: val([[pb, "maîtrise"], [m[sp.carac], ab(sp.carac)]]), mineurs: sp.mineurs(n) + mineursBonus, mineursBonus, prep: sp.prep(n), empl, maxNiv: empl.length, liste: sp.liste };
+    }
+    // Attaques
+    const attaques = [];
+    const style = F.style || "";
+    const ajouterArme = (a, opts = {}) => {
+      const fin = a.props.includes("finesse"), dist = a.distance;
+      const moine = F.classe === "monk" && (a.simple && !dist || a.props.includes("légère")) && !a.props.includes("lourde");
+      let car = dist ? "dex" : fin || moine ? (m.dex > m.for ? "dex" : "for") : "for";
+      const prof = maitriseArme(F, a);
+      const att = [[m[car], ab(car)]]; if (prof) att.push([pb, "maîtrise"]);
+      if (dist && style === "Archerie") att.push([2, "style Archerie"]);
+      let de = a.de;
+      if (moine) { const f = deArtsMartiaux(n); if (f > +a.de.split("d")[1]) de = "1d" + f; }
+      const [dn, df] = de.split("d").map(Number);
+      const deg = [[m[car], ab(car)]];
+      attaques.push({ id: "arme:" + a.id, nom: a.nom, type: "arme", car, distance: dist, att: val(att), prof, groupes: [{ n: dn, f: df, type: a.type }], bonusDeg: deg, arme: a, moine,
+        polyvalente: a.polyvalente, maitrise: (F.maitrises || []).includes(a.id) ? a.maitrise : null, portee: a.portee, props: a.props });
     };
+    (F.armes || []).forEach(id => { const a = ARMES().find(x => x.id === id); if (a) ajouterArme(a); });
+    // Frappe à mains nues
+    { const moine = F.classe === "monk"; const car = moine && m.dex > m.for ? "dex" : "for";
+      const att = [[m[car], ab(car)], [pb, "maîtrise"]];
+      attaques.push({ id: "mains-nues", nom: "Frappe à mains nues", type: "arme", car, distance: false, att: val(att), prof: true,
+        groupes: moine ? [{ n: 1, f: deArtsMartiaux(n), type: "contondants" }] : [], bonusDeg: moine ? [[m[car], ab(car)]] : [[1, "base"], [m[car], ab(car)]], props: [] }); }
+    // Sorts offensifs
+    if (sorts) (F.mineurs || []).concat(F.sorts || []).map(id => D.sortParId[id]).filter(Boolean).forEach(x => {
+      const a = analyseSort(x, n); if (!a.groupes.length && !a.mode) return;
+      attaques.push({ id: "sort:" + x.id, nom: x.nom, type: "sort", niveau: x.niveau, mode: a.mode, carJS: a.car, att: a.mode === "attaque" ? sorts.att : null, dd: a.mode === "sauvegarde" ? sorts.dd : null,
+        groupes: a.groupes, bonusDeg: a.groupes.some(g => g.plusCarac) ? [[m[sp.carac], ab(sp.carac)]] : [], sort: x, palier: a.groupes.some(g => g.palier) });
+    });
+    // Ressources de classe (rappel chiffré)
+    const ress = [];
+    if (F.classe === "barbarian") { ress.push(["Rages", `${n >= 17 ? 6 : n >= 12 ? 5 : n >= 6 ? 4 : n >= 3 ? 3 : 2} par repos long`, `bonus aux dégâts de Force en rage : +${bonusRage(n)}`]); }
+    if (F.classe === "rogue") ress.push(["Attaque sournoise", `${Math.ceil(n / 2)}d6`, `moitié du niveau (${n}) arrondie au supérieur`]);
+    if (F.classe === "monk") ress.push(["Arts martiaux", "d" + deArtsMartiaux(n), "selon le niveau de moine"], ["Points de discipline", String(n >= 2 ? n : 0), "égaux au niveau de moine (à partir du niveau 2)"]);
+    if (F.classe === "paladin") ress.push(["Imposition des mains", `${5 * n} PV`, `5 × niveau ${n}`]);
+    if (F.classe === "fighter") ress.push(["Second souffle", `1d10 + ${n}`, "PV regagnés : 1d10 + niveau de guerrier"]);
+    if (F.classe === "sorcerer" && n >= 2) ress.push(["Points de sorcellerie", String(n), "égaux au niveau d'ensorceleur"]);
+    if (F.classe === "bard") ress.push(["Inspiration bardique", `d${n >= 15 ? 12 : n >= 10 ? 10 : n >= 5 ? 8 : 6} × ${Math.max(1, m.cha)}`, "dé selon le niveau, utilisations = mod. de Charisme (min. 1)"]);
+    if (F.classe === "cleric" && n >= 2) ress.push(["Conduit divin", `${n >= 18 ? 4 : n >= 6 ? 3 : 2} par repos long`, "selon le niveau de clerc"]);
+    if (["fighter", "paladin", "ranger", "barbarian", "monk"].includes(F.classe) && n >= 5) ress.push(["Attaque supplémentaire", F.classe === "fighter" ? (n >= 20 ? "4 attaques" : n >= 11 ? "3 attaques" : "2 attaques") : "2 attaques", "par action Attaquer"]);
+    const critMin = F.classe === "fighter" && /champion/i.test(F.sousClasse || "") ? (n >= 15 ? 18 : n >= 3 ? 19 : 20) : 20;
+    return { n, pb, s, m, detCar, pv, ca, comp, comps, sauv, init, vitesse, perception, sorts, attaques, ress, critMin, arm };
   }
+  const NOMS_ARMURES = { "padded-armor": "Matelassée", "leather-armor": "Cuir", "studded-leather-armor": "Cuir clouté", "hide-armor": "Peaux", "chain-shirt": "Chemise de mailles", "scale-mail": "Écailles", "breastplate": "Cuirasse", "half-plate-armor": "Demi-plate", "ring-mail": "Broigne", "chain-mail": "Cotte de mailles", "splint-armor": "Clibanion", "plate-armor": "Harnois" };
   function libelleClasse(F) {
     const esp = especeDe(F); const cw = classeWow(F); const c = classeBase(F);
     const cl = cw ? cw.nom : c ? c.nom : "";
@@ -280,7 +410,7 @@
       const actif = estWow(F) ? F.classeWow === cl.id : F.classe === cl.id;
       const b = bouton(g, "", () => {
         if (estWow(F)) { F.classeWow = cl.id; F.classe = cl.base; } else F.classe = cl.id;
-        F.sousClasse = ""; F.spec = ""; F.comps = []; F.mineurs = []; F.sorts = []; F.armure = undefined; F.bouclier = undefined; rafraichir();
+        F.sousClasse = ""; F.spec = ""; F.comps = []; F.mineurs = []; F.sorts = []; F.armure = undefined; F.bouclier = undefined; F.armes = undefined; F.maitrises = []; F.style = ""; F.ordre = ""; F.expertises = []; rafraichir();
       }, "perso-option" + (actif ? " choisi" : ""));
       e("b", { text: cl.nom }, b);
       const base = R.CLASSES[cl.base];
@@ -312,8 +442,9 @@
       if (x && x.phb) { const b = bloc(c, x.nom + " · " + (x.phb.source || ""), true); e("p", { class: "resume", text: x.phb.resume || "" }, b); e("div", { class: "corps", html: md(x.phb.corps || "") }, b); }
       if (x && x.srd) aptitudesSRD(c, x.srd, F.niveau, "Aptitudes de " + x.nom);
     }
+    choixClasseStructures(c, F);
     aptitudesSRD(c, F.classe, F.niveau, `Aptitudes de ${cb.nom} jusqu'au niveau ${F.niveau}`);
-    const note = champ(c, "Choix de classe (style de combat, ordre divin, invocations, maîtrises d'armes…)", e("textarea", { rows: 3 }));
+    const note = champ(c, "Autres choix de classe (invocations, métamagie, etc.)", e("textarea", { rows: 3 }));
     note.value = F.choixClasse || ""; note.oninput = () => { F.choixClasse = note.value; };
   }
 
@@ -363,98 +494,12 @@
     return s ? s.desc + "\n\n" + s.avantages.map(a => "- " + a).join("\n") + "\n\n*Texte du SRD 5.2 (CC-BY-4.0), en anglais.*" : "";
   }
 
-  const STANDARD = [15, 14, 13, 12, 10, 8];
-  const COUT = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
-  function etCaracs(c, F) {
-    const cb = classeBase(F);
-    if (cb) e("p", { class: "aide", text: "Conseil : mets ta meilleure valeur en " + cb.princ.map(x => CAR[x].nom).join(" ou ") + ", puis en Constitution." }, c);
-    const m = champ(c, "Méthode", select([["standard", "Tableau standard (15, 14, 13, 12, 10, 8)"], ["achat", "Achat de points (27 points)"], ["des", "Lancer les dés (4d6, garder les 3 meilleurs)"]], F.methode));
-    m.onchange = () => { F.methode = m.value; F.base = {}; if (m.value === "achat") R.CARACS.forEach(([id]) => { F.base[id] = 8; }); rafraichir(); };
-    if (F.methode === "des") {
-      bouton(c, F.des ? "Relancer les dés" : "🎲 Lancer les dés", () => { if (F.des && !confirm("Relancer ? Les valeurs actuelles seront perdues.")) return; F.des = Array.from({ length: 6 }, () => { const r = Array.from({ length: 4 }, () => 1 + Math.floor(Math.random() * 6)).sort((a, b) => b - a); return r[0] + r[1] + r[2]; }).sort((a, b) => b - a); F.base = {}; rafraichir(); }, "btn");
-      if (F.des) e("p", { class: "resume", text: "Résultats : " + F.des.join(", ") }, c);
-    }
-    const t = e("div", { class: "perso-caracs" }, c);
-    const valeurs = F.methode === "des" ? (F.des || []) : STANDARD;
-    R.CARACS.forEach(([id, nom]) => {
-      const l = e("div", { class: "perso-car" }, t); e("b", { text: nom }, l);
-      if (F.methode === "achat") {
-        const v = F.base[id] || 8; const r = e("div", { class: "rangee" }, l);
-        bouton(r, "−", () => { if (v > 8) { F.base[id] = v - 1; rafraichir(); } }, "btn mini");
-        e("span", { class: "perso-val", text: v }, r);
-        bouton(r, "+", () => { if (v < 15) { F.base[id] = v + 1; rafraichir(); } }, "btn mini");
-      } else {
-        const s = select(valeurs.map((v, i) => [i + ":" + v, v]), F.baseIdx && F.baseIdx[id] != null ? F.baseIdx[id] + ":" + F.base[id] : "", "—");
-        s.setAttribute("aria-label", nom); l.appendChild(s);
-        s.onchange = () => { F.baseIdx = F.baseIdx || {}; if (!s.value) { delete F.base[id]; delete F.baseIdx[id]; } else { const [i, v] = s.value.split(":").map(Number); Object.keys(F.baseIdx).forEach(k => { if (F.baseIdx[k] === i && k !== id) { delete F.baseIdx[k]; delete F.base[k]; } }); F.baseIdx[id] = i; F.base[id] = v; } rafraichir(); };
-      }
-    });
-    if (F.methode === "achat") { const total = R.CARACS.reduce((a, [id]) => a + (COUT[F.base[id] || 8] || 0), 0); e("p", { class: total > 27 ? "alerte-texte" : "aide", text: `Points dépensés : ${total} / 27` }, c); }
-    // Bonus d'historique (règle 2024).
-    const h = histDe(F);
-    e("h2", { text: "Bonus de l'historique" }, c);
-    if (!h) e("p", { class: "aide", text: "Choisis d'abord un historique (étape Origine)." }, c);
-    else {
-      const mo = champ(c, "Répartition", select([["21", "+2 à une caractéristique, +1 à une autre"], ["111", "+1 à chacune des trois"]], F.bonusMode || "21"));
-      mo.onchange = () => { F.bonusMode = mo.value; F.bonus = mo.value === "111" ? Object.fromEntries(h.caracs.map(x => [x, 1])) : {}; rafraichir(); };
-      if ((F.bonusMode || "21") === "21") {
-        const deux = Object.keys(F.bonus || {}).find(k => F.bonus[k] === 2) || "", un = Object.keys(F.bonus || {}).find(k => F.bonus[k] === 1) || "";
-        const s2 = champ(c, "+2", select(h.caracs.map(x => [x, CAR[x].nom]), deux, "—")), s1 = champ(c, "+1", select(h.caracs.map(x => [x, CAR[x].nom]), un, "—"));
-        const maj = () => { F.bonus = {}; if (s2.value) F.bonus[s2.value] = 2; if (s1.value && s1.value !== s2.value) F.bonus[s1.value] = 1; rafraichir(); };
-        s2.onchange = maj; s1.onchange = maj;
-      } else F.bonus = Object.fromEntries(h.caracs.map(x => [x, 1]));
-    }
-    // Améliorations de caractéristiques (niveaux 4, 8…).
-    const nivs = niveauxASI(F).filter(n => n <= F.niveau);
-    if (nivs.length) {
-      e("h2", { text: "Améliorations (niveaux " + nivs.join(", ") + ")" }, c);
-      F.asi = nivs.map(n => (F.asi || []).find(a => a && a.niv === n) || { niv: n, type: "carac", carac: {} });
-      F.asi.forEach(a => {
-        const b = e("div", { class: "perso-asi" }, c); e("b", { text: "Niveau " + a.niv }, b);
-        const ty = select([["carac", "+2 / +1 +1 aux caractéristiques"], ["don", "Un don"]], a.type); b.appendChild(ty);
-        ty.onchange = () => { a.type = ty.value; rafraichir(); };
-        if (a.type === "don") {
-          const ds = D.donsPHB.filter(d => d.categorie === "Général").map(d => d.nom).concat(["Agrippeur (SRD)"]).sort((x, y) => x.localeCompare(y, "fr"));
-          const s = select(ds, a.don, "— choisir —"); b.appendChild(s); s.onchange = () => { a.don = s.value; };
-        } else {
-          const cs = Object.keys(a.carac || {});
-          const s1 = select(R.CARACS.map(([id, n]) => [id, n]), cs[0] || "", "—"), s2 = select(R.CARACS.map(([id, n]) => [id, n]), cs[1] || "", "(même : +2)");
-          b.appendChild(s1); b.appendChild(s2);
-          const maj = () => { a.carac = {}; if (s1.value) { if (!s2.value || s2.value === s1.value) a.carac[s1.value] = 2; else { a.carac[s1.value] = 1; a.carac[s2.value] = 1; } } rafraichir(); };
-          s1.onchange = maj; s2.onchange = maj;
-        }
-      });
-    }
-    const k = calculer(F);
-    const res = e("div", { class: "perso-caracs resultat" }, c);
-    R.CARACS.forEach(([id, , ab]) => { const d = e("div", { class: "perso-car" }, res); e("small", { text: ab }, d); e("b", { text: k.s[id] || "—" }, d); e("span", { text: k.s[id] ? signe(k.m[id]) : "" }, d); });
-  }
-
-  function etComps(c, F) {
-    const cb = classeBase(F); if (!cb) { e("p", { class: "aide", text: "Choisis d'abord une classe." }, c); return; }
-    const h = histDe(F); const fixes = new Set((h ? h.comps : []).concat(F.compEspece ? [F.compEspece] : []));
-    e("p", { class: "aide", text: `Ta classe te donne ${cb.nbComp} compétences au choix. Celles de ton historique${F.compEspece ? " et de ton espèce" : ""} sont déjà acquises.` }, c);
-    F.comps = (F.comps || []).filter(x => cb.comps.includes(x) && !fixes.has(x));
-    e("p", { class: F.comps.length === cb.nbComp ? "aide" : "alerte-texte", text: `Choisies : ${F.comps.length} / ${cb.nbComp}` }, c);
-    const g = e("div", { class: "perso-comps" }, c);
-    R.COMPETENCES.forEach(([id, nom, car]) => {
-      const fixe = fixes.has(id), dispo = cb.comps.includes(id);
-      const l = e("label", { class: "perso-comp" + (fixe ? " fixe" : "") + (!dispo && !fixe ? " discret" : "") }, g);
-      const i = e("input", { type: "checkbox" }, l); i.checked = fixe || F.comps.includes(id); i.disabled = fixe || !dispo || (!i.checked && F.comps.length >= cb.nbComp);
-      i.onchange = () => { if (i.checked) F.comps.push(id); else F.comps = F.comps.filter(x => x !== id); rafraichir(); };
-      e("span", { text: `${nom} (${CAR[car].ab})` + (fixe ? " · acquise" : "") }, l);
-    });
-    const ex = champ(c, "Expertises (roublard, barde…) : compétences où ta maîtrise est doublée", e("input", { type: "text", placeholder: "ex. Discrétion, Escamotage" }));
-    ex.value = (F.expertises || []).map(x => COMP[x] ? COMP[x].nom : x).join(", ");
-    ex.onchange = () => { F.expertises = ex.value.split(",").map(x => COMP_PAR_NOM[sansAcc(x)]).filter(Boolean); };
-  }
-
   function etSorts(c, F) {
     const cb = classeBase(F); const k = calculer(F);
     if (!cb || !k.sorts) { e("p", { class: "aide", text: "Ta classe ne lance pas de sorts au départ. Tu peux passer à l'étape suivante." }, c); return; }
     const S = k.sorts;
     const d = e("div", { class: "perso-infos" }, c);
-    [["Caractéristique", CAR[S.carac].nom], ["DD des sorts", S.dd], ["Attaque de sort", signe(S.att)], ["Emplacements", S.empl.map((n, i) => n ? `${n} × niv. ${i + 1}` : "").filter(Boolean).join(", ") || "—"]].forEach(([a, b]) => { const x = e("div", {}, d); e("dt", { text: a }, x); e("dd", { text: b }, x); });
+    [["Caractéristique", CAR[S.carac].nom], ["DD des sorts", S.dd.f], ["Attaque de sort", S.att.f], ["Sorts mineurs", S.mineurs + (S.mineursBonus ? " (dont 1 de ton ordre)" : "")], ["Sorts préparés", S.prep], ["Emplacements", S.empl.map((n, i) => n ? `${n} × niv. ${i + 1}` : "").filter(Boolean).join(", ") || "—"]].forEach(([a, b]) => { const x = e("div", {}, d); e("dt", { text: a }, x); e("dd", { text: b }, x); });
     const liste = D.sorts.filter(s => (s.classes || []).includes(S.liste));
     const filtre = champ(c, "Rechercher un sort", e("input", { type: "search", placeholder: "Nom du sort" }));
     const zone = e("div", {}, c);
@@ -480,26 +525,163 @@
     e("p", { class: "aide", text: "Touche le nom d'un sort pour lire sa description. Les sorts du SRD sont en anglais ; ceux du Manuel des joueurs sont résumés en français." }, c);
   }
 
+  const STANDARD = [15, 14, 13, 12, 10, 8];
+  const COUT = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+  function etCaracs(c, F) {
+    const cb = classeBase(F);
+    if (cb) e("p", { class: "aide", text: "Conseil : mets ta meilleure valeur en " + cb.princ.map(x => CAR[x].nom).join(" ou ") + ", puis en Constitution." }, c);
+    const m = champ(c, "Méthode", select([["standard", "Tableau standard (15, 14, 13, 12, 10, 8)"], ["achat", "Achat de points (27 points)"], ["des", "Lancer tes dés (4d6, garder les 3 meilleurs)"]], F.methode));
+    m.onchange = () => { F.methode = m.value; F.base = {}; F.baseIdx = {}; if (m.value === "achat") R.CARACS.forEach(([id]) => { F.base[id] = 8; }); rafraichir(); };
+    if (F.methode === "des") {
+      e("p", { class: "aide", text: "Lance 4d6 six fois avec tes vrais dés et entre chaque dé. Le plus faible est retiré automatiquement." }, c);
+      F.desDetail = F.desDetail || Array.from({ length: 6 }, () => ["", "", "", ""]);
+      const t = e("div", { class: "perso-desgrille" }, c);
+      F.desDetail.forEach((serie, i) => {
+        const r = e("div", { class: "perso-saisie" }, t); e("span", { text: `Série ${i + 1}` }, r);
+        const out = e("b", { class: "perso-serie" }, r);
+        const aff = () => { const v = serie.map(Number); const tot = totalDes(serie); if (!tot) { out.textContent = ""; return; } const s = [...v].sort((a, b) => b - a); out.textContent = `${s[0]} + ${s[1]} + ${s[2]} (${s[3]} retiré) = ${tot}`; };
+        serie.forEach((d, j) => { const inp = inputDe(r, 6, d, () => { const avant = pool(F).join(); serie[j] = inp.value; aff(); if (F.desDetail.every(x => totalDes(x)) && pool(F).join() !== avant) { F.base = {}; F.baseIdx = {}; rafraichir(); } }, `Série ${i + 1}, dé ${j + 1}`); });
+        aff();
+      });
+    }
+    const t = e("div", { class: "perso-caracs" }, c);
+    const valeurs = pool(F);
+    R.CARACS.forEach(([id, nom]) => {
+      const l = e("div", { class: "perso-car" }, t); e("b", { text: nom }, l);
+      if (F.methode === "achat") {
+        const v = F.base[id] || 8; const r = e("div", { class: "rangee" }, l);
+        bouton(r, "−", () => { if (v > 8) { F.base[id] = v - 1; rafraichir(); } }, "btn mini");
+        e("span", { class: "perso-val", text: v }, r);
+        bouton(r, "+", () => { if (v < 15) { F.base[id] = v + 1; rafraichir(); } }, "btn mini");
+      } else {
+        const s = select(valeurs.map((v, i) => [i + ":" + v, v]), F.baseIdx && F.baseIdx[id] != null ? F.baseIdx[id] + ":" + F.base[id] : "", "—");
+        s.setAttribute("aria-label", nom); l.appendChild(s);
+        s.onchange = () => { F.baseIdx = F.baseIdx || {}; if (!s.value) { delete F.base[id]; delete F.baseIdx[id]; } else { const [i, v] = s.value.split(":").map(Number); Object.keys(F.baseIdx).forEach(k => { if (F.baseIdx[k] === i && k !== id) { delete F.baseIdx[k]; delete F.base[k]; } }); F.baseIdx[id] = i; F.base[id] = v; } rafraichir(); };
+      }
+    });
+    if (F.methode === "achat") { const total = R.CARACS.reduce((a, [id]) => a + (COUT[F.base[id] || 8] || 0), 0); e("p", { class: total > 27 ? "alerte-texte" : "aide", text: `Points dépensés : ${total} / 27` }, c); }
+    const h = histDe(F);
+    e("h2", { text: "Bonus de l'historique" }, c);
+    if (!h) e("p", { class: "aide", text: "Choisis d'abord un historique (étape Origine)." }, c);
+    else {
+      const mo = champ(c, "Répartition", select([["21", "+2 à une caractéristique, +1 à une autre"], ["111", "+1 à chacune des trois"]], F.bonusMode || "21"));
+      mo.onchange = () => { F.bonusMode = mo.value; F.bonus = mo.value === "111" ? Object.fromEntries(h.caracs.map(x => [x, 1])) : {}; rafraichir(); };
+      if ((F.bonusMode || "21") === "21") {
+        const deux = Object.keys(F.bonus || {}).find(k => F.bonus[k] === 2) || "", un = Object.keys(F.bonus || {}).find(k => F.bonus[k] === 1) || "";
+        const s2 = champ(c, "+2", select(h.caracs.map(x => [x, CAR[x].nom]), deux, "—")), s1 = champ(c, "+1", select(h.caracs.map(x => [x, CAR[x].nom]), un, "—"));
+        const maj = () => { F.bonus = {}; if (s2.value) F.bonus[s2.value] = 2; if (s1.value && s1.value !== s2.value) F.bonus[s1.value] = 1; rafraichir(); };
+        s2.onchange = maj; s1.onchange = maj;
+      } else F.bonus = Object.fromEntries(h.caracs.map(x => [x, 1]));
+    }
+    const nivs = niveauxASI(F).filter(n => n <= F.niveau);
+    if (nivs.length) {
+      e("h2", { text: "Améliorations (niveaux " + nivs.join(", ") + ")" }, c);
+      F.asi = nivs.map(n => (F.asi || []).find(a => a && a.niv === n) || { niv: n, type: "carac", carac: {} });
+      F.asi.forEach(a => {
+        const b = e("div", { class: "perso-asi" }, c); e("b", { text: "Niveau " + a.niv }, b);
+        const ty = select([["carac", "+2 / +1 +1 aux caractéristiques"], ["don", "Un don"]], a.type); b.appendChild(ty);
+        ty.onchange = () => { a.type = ty.value; rafraichir(); };
+        if (a.type === "don") {
+          const ds = D.donsPHB.filter(d => d.categorie === "Général").map(d => d.nom).concat(["Agrippeur (SRD)"]).sort((x, y) => x.localeCompare(y, "fr"));
+          const s = select(ds, a.don, "— choisir —"); b.appendChild(s); s.onchange = () => { a.don = s.value; };
+        } else {
+          const cs = Object.keys(a.carac || {});
+          const s1 = select(R.CARACS.map(([id, n]) => [id, n]), cs[0] || "", "—"), s2 = select(R.CARACS.map(([id, n]) => [id, n]), cs[1] || "", "(même : +2)");
+          b.appendChild(s1); b.appendChild(s2);
+          const maj = () => { a.carac = {}; if (s1.value) { if (!s2.value || s2.value === s1.value) a.carac[s1.value] = 2; else { a.carac[s1.value] = 1; a.carac[s2.value] = 1; } } rafraichir(); };
+          s1.onchange = maj; s2.onchange = maj;
+        }
+      });
+    }
+    const k = calculer(F);
+    const res = e("div", { class: "perso-caracs resultat" }, c);
+    R.CARACS.forEach(([id, , ab]) => { const d = e("div", { class: "perso-car" }, res); e("small", { text: ab }, d); e("b", { text: k.s[id] || "—" }, d); e("span", { text: k.s[id] ? signe(k.m[id]) : "" }, d); });
+    const dl = e("div", { class: "perso-calculs" }, c);
+    R.CARACS.forEach(([id, nom]) => { if (k.s[id]) e("p", { text: `${nom} : ${formule(k.detCar[id], k.s[id])} → modificateur ${signe(k.m[id])}` }, dl); });
+    // Points de vie
+    if (cb) {
+      e("h2", { text: "Points de vie" }, c);
+      const pm = champ(c, "Au-delà du niveau 1", select([["moyenne", `Valeur moyenne fixe (${cb.de / 2 + 1} par niveau)`], ["des", `Lancer tes dés (1d${cb.de} par niveau)`]], F.pvMode || "moyenne"));
+      pm.onchange = () => { F.pvMode = pm.value; rafraichir(); };
+      if (F.pvMode === "des" && F.niveau > 1) {
+        F.pvDes = F.pvDes || {};
+        const r = e("div", { class: "perso-saisie" }, c);
+        for (let i = 2; i <= F.niveau; i++) { const lab = e("label", { class: "perso-mini" }, r); e("small", { text: "niv. " + i }, lab); const inp = inputDe(lab, cb.de, F.pvDes[i], () => { F.pvDes[i] = inp.value; fpv.textContent = "PV : " + calculer(F).pv.f; }, `PV niveau ${i}, d${cb.de}`); }
+      }
+      const fpv = e("p", { class: "perso-formule", text: "PV : " + k.pv.f }, c);
+    }
+  }
+  function etComps(c, F) {
+    const cb = classeBase(F); if (!cb) { e("p", { class: "aide", text: "Choisis d'abord une classe." }, c); return; }
+    const h = histDe(F); const fixes = new Set((h ? h.comps : []).concat(F.compEspece ? [F.compEspece] : []));
+    e("p", { class: "aide", text: `Ta classe te donne ${cb.nbComp} compétences au choix. Celles de ton historique${F.compEspece ? " et de ton espèce" : ""} sont déjà acquises.` }, c);
+    F.comps = (F.comps || []).filter(x => cb.comps.includes(x) && !fixes.has(x));
+    e("p", { class: F.comps.length === cb.nbComp ? "aide" : "alerte-texte", text: `Choisies : ${F.comps.length} / ${cb.nbComp}` }, c);
+    const g = e("div", { class: "perso-comps" }, c);
+    R.COMPETENCES.forEach(([id, nom, car]) => {
+      const fixe = fixes.has(id), dispo = cb.comps.includes(id);
+      const l = e("label", { class: "perso-comp" + (fixe ? " fixe" : "") + (!dispo && !fixe ? " discret" : "") }, g);
+      const i = e("input", { type: "checkbox" }, l); i.checked = fixe || F.comps.includes(id); i.disabled = fixe || !dispo || (!i.checked && F.comps.length >= cb.nbComp);
+      i.onchange = () => { if (i.checked) F.comps.push(id); else F.comps = F.comps.filter(x => x !== id); rafraichir(); };
+      e("span", { text: `${nom} (${CAR[car].ab})` + (fixe ? " · acquise" : "") }, l);
+    });
+    const nbExp = cb.expertise ? cb.expertise(F.niveau) : 0;
+    if (nbExp) {
+      e("h2", { text: `Expertise : ${nbExp} compétence${nbExp > 1 ? "s" : ""}` }, c);
+      e("p", { class: "aide", text: "Ton bonus de maîtrise est doublé pour ces compétences (elles doivent être maîtrisées)." }, c);
+      const toutes = competences(F); F.expertises = (F.expertises || []).filter(x => toutes.has(x));
+      const ge = e("div", { class: "perso-comps" }, c);
+      [...toutes].forEach(id => { const l = e("label", { class: "perso-comp" }, ge); const i = e("input", { type: "checkbox" }, l); i.checked = F.expertises.includes(id); i.disabled = !i.checked && F.expertises.length >= nbExp; i.onchange = () => { if (i.checked) F.expertises.push(id); else F.expertises = F.expertises.filter(x => x !== id); rafraichir(); }; e("span", { text: COMP[id].nom }, l); });
+    } else F.expertises = [];
+    const k = calculer(F);
+    const dl = bloc(c, "Détail des bonus de compétence");
+    R.COMPETENCES.forEach(([id, nom]) => e("p", { text: `${nom} : ${k.comp[id].f}` }, dl));
+  }
   function etEquip(c, F) {
     const cb = classeBase(F); if (!cb) { e("p", { class: "aide", text: "Choisis d'abord une classe." }, c); return; }
     e("h2", { text: "Équipement de classe" }, c);
     cb.equip.forEach(([op, txt, arm, bou]) => {
       const l = e("label", { class: "perso-comp" }, c); const i = e("input", { type: "radio", name: "eq" }, l); i.checked = F.equipOption === op;
-      i.onchange = () => { F.equipOption = op; F.armure = arm || ""; F.bouclier = !!bou; rafraichir(); };
+      i.onchange = () => { F.equipOption = op; F.armure = arm || ""; F.bouclier = !!bou; F.armes = armesDuTexte(txt); rafraichir(); };
       e("span", { text: `${op} : ${txt}` }, l);
     });
     if (F.armure === undefined) { const o = cb.equip.find(x => x[0] === F.equipOption) || cb.equip[0]; F.armure = o[2] || ""; F.bouclier = !!o[3]; }
+    if (!F.armes) { const o = cb.equip.find(x => x[0] === F.equipOption) || cb.equip[0]; F.armes = armesDuTexte(o[1]); }
     const h = histDe(F); if (h && h.equip) e("p", { class: "aide", text: "Historique : " + h.equip }, c);
     e("h2", { text: "Armure portée" }, c);
     const arms = (D.srd.armures || []).filter(a => a.id !== "shield");
-    const noms = { "padded-armor": "Matelassée", "leather-armor": "Cuir", "studded-leather-armor": "Cuir clouté", "hide-armor": "Peaux", "chain-shirt": "Chemise de mailles", "scale-mail": "Écailles", "breastplate": "Cuirasse", "half-plate-armor": "Demi-plate", "ring-mail": "Broigne", "chain-mail": "Cotte de mailles", "splint-armor": "Clibanion", "plate-armor": "Harnois" };
-    const s = champ(c, "Armure", select(arms.map(a => [a.id, `${noms[a.id] || a.name} (CA ${a.ac_base}${a.ac_add_dexmod ? " + Dex" + (a.ac_cap_dexmod != null ? " max " + a.ac_cap_dexmod : "") : ""})`]), F.armure, cb.nu ? `Aucune (défense sans armure : 10 + Dex + ${CAR[cb.nu].ab})` : "Aucune (10 + Dex)"));
+    const s = champ(c, "Armure", select(arms.map(a => [a.id, `${NOMS_ARMURES[a.id] || a.name} (CA ${a.ac_base}${a.ac_add_dexmod ? " + Dex" + (a.ac_cap_dexmod != null ? " max " + a.ac_cap_dexmod : "") : ""}${a.grants_stealth_disadvantage ? ", désavantage en Discrétion" : ""})`]), F.armure, cb.nu ? `Aucune (défense sans armure : 10 + Dex + ${CAR[cb.nu].ab})` : "Aucune (10 + Dex)"));
     s.onchange = () => { F.armure = s.value; rafraichir(); };
     const bl = e("label", { class: "perso-comp" }, c); const bi = e("input", { type: "checkbox" }, bl); bi.checked = !!F.bouclier; bi.onchange = () => { F.bouclier = bi.checked; rafraichir(); }; e("span", { text: "Bouclier (+2 CA)" }, bl);
-    e("p", { class: "resume", text: "Classe d'armure calculée : " + calculer(F).ca }, c);
-    const n = champ(c, "Armes, objets et notes d'équipement", e("textarea", { rows: 4 })); n.value = F.equipNotes || ""; n.oninput = () => { F.equipNotes = n.value; };
+    const k = calculer(F);
+    e("p", { class: "perso-formule", text: "Classe d'armure : " + k.ca.f }, c);
+    e("h2", { text: "Armes" }, c);
+    e("p", { class: "aide", text: "Coche les armes que ton personnage porte : leurs jets d'attaque et de dégâts seront calculés." }, c);
+    [["Armes courantes", true], ["Armes de guerre", false]].forEach(([tit, simple]) => {
+      const d = e("details", { class: "perso-bloc" }, c); if (ARMES().some(a => a.simple === simple && F.armes.includes(a.id))) d.open = true;
+      e("summary", { text: tit }, d); const g = e("div", { class: "perso-comps perso-bloc-corps" }, d);
+      ARMES().filter(a => a.simple === simple).forEach(a => {
+        const l = e("label", { class: "perso-comp" + (maitriseArme(F, a) ? "" : " discret") }, g); const i = e("input", { type: "checkbox" }, l); i.checked = F.armes.includes(a.id);
+        i.onchange = () => { F.armes = i.checked ? F.armes.concat(a.id) : F.armes.filter(x => x !== a.id); rafraichir(); };
+        e("span", { text: `${a.nom} (${a.de} ${a.type}${a.props.length ? ", " + a.props.join(", ") : ""})${maitriseArme(F, a) ? "" : " · non maîtrisée"}` }, l);
+      });
+    });
+    const nbM = cb.maitrises ? cb.maitrises(F.niveau) : 0;
+    if (nbM) {
+      e("h2", { text: `Bottes d'armes : ${nbM}` }, c);
+      e("p", { class: "aide", text: "Ta classe te permet d'utiliser la botte (propriété de maîtrise) de quelques armes." }, c);
+      F.maitrises = (F.maitrises || []).filter(x => F.armes.includes(x));
+      const g = e("div", { class: "perso-comps" }, c);
+      ARMES().filter(a => F.armes.includes(a.id) && a.maitrise && maitriseArme(F, a)).forEach(a => { const l = e("label", { class: "perso-comp" }, g); const i = e("input", { type: "checkbox" }, l); i.checked = F.maitrises.includes(a.id); i.disabled = !i.checked && F.maitrises.length >= nbM; i.onchange = () => { F.maitrises = i.checked ? F.maitrises.concat(a.id) : F.maitrises.filter(x => x !== a.id); rafraichir(); }; e("span", { text: `${a.nom} : ${a.maitrise}` }, l); });
+    }
+    const n = champ(c, "Autres objets et notes d'équipement", e("textarea", { rows: 3 })); n.value = F.equipNotes || ""; n.oninput = () => { F.equipNotes = n.value; };
   }
-
+  function armesDuTexte(txt) {
+    const t = sansAcc(txt);
+    return ARMES().filter(a => { const n = sansAcc(a.nom); return t.includes(n) || t.includes(n.replace(/e$/, "es")) || (a.id === "handaxe" && t.includes("hachette")) || (a.id === "javelin" && t.includes("javeline")) || (a.id === "dagger" && t.includes("dague")); })
+      .filter((a, i, l) => !(a.id === "spear" && l.some(x => x.id === "lance")) && !(a.id === "light-crossbow" && false)).map(a => a.id)
+      .filter(id => !(id === "spear" && /lance d'arcon/.test(t)));
+  }
   function etIdentite(c, F) {
     const nom = champ(c, "Nom du personnage", e("input", { type: "text", required: true, maxlength: 80 })); nom.value = F.nom || ""; nom.oninput = () => { F.nom = nom.value; };
     const j = champ(c, "Joueur ou joueuse", e("input", { type: "text", maxlength: 60 })); j.value = F.joueur || ""; j.oninput = () => { F.joueur = j.value; };
@@ -543,7 +725,7 @@
   }
   function versDoc(F) {
     const k = calculer(F);
-    return { nom: String(F.nom || "").trim() || "Sans nom", joueur: F.joueur || "", classe: libelleClasse(F), niveau: k.n, ca: k.ca, pvMax: k.pv, init: k.init, perception: k.perception, image: F.image || "", notes: F.notes || "" };
+    return { nom: String(F.nom || "").trim() || "Sans nom", joueur: F.joueur || "", classe: libelleClasse(F), niveau: k.n, ca: k.ca.v, pvMax: k.pv.v, init: k.init.v, perception: k.perception.v, image: F.image || "", notes: F.notes || "" };
   }
   async function sauver() {
     const F = ETAT.F; const pb = verifier(F);
@@ -577,17 +759,33 @@
     const tt = e("div", {}, t); e("h2", { text: p.nom }, tt); e("p", { class: "resume", text: `${p.classe || ""} · niveau ${p.niveau || 1}` }, tt);
     const meta = [histDe(F) && "Historique : " + histDe(F).nom, F.lignee, F.taille, F.faction, F.alignement, p.joueur && "Joué par " + p.joueur].filter(Boolean).join(" · ");
     if (meta) e("p", { class: "aide", text: meta }, tt);
+    if (!k) { const st = e("div", { class: "perso-stats" }, c); [["CA", p.ca], ["PV", p.pvMax], ["Initiative", signe(p.init || 0)]].forEach(([a, b]) => { const d = e("div", {}, st); e("small", { text: a }, d); e("b", { text: b ?? "—" }, d); }); if (p.notes) e("div", { class: "corps", html: md(p.notes) }, c); return; }
+    // Statistiques : touche une case pour voir le calcul.
     const st = e("div", { class: "perso-stats" }, c);
-    [["CA", p.ca], ["PV", p.pvMax], ["Initiative", signe(p.init || 0)], ["Vitesse", k ? String(k.vitesse).replace(".", ",") + " m" : "—"], ["Maîtrise", k ? signe(k.pb) : "—"], ["Perception passive", p.perception]].forEach(([a, b]) => { const d = e("div", {}, st); e("small", { text: a }, d); e("b", { text: b ?? "—" }, d); });
-    if (!k) { if (p.notes) e("div", { class: "corps", html: md(p.notes) }, c); return; }
+    const expl = e("p", { class: "perso-formule perso-explication", hidden: true }, c);
+    const tuiles = [["CA", k.ca.v, "Classe d'armure : " + k.ca.f], ["PV", k.pv.v, "Points de vie : " + k.pv.f], ["Initiative", signe(k.init.v), "Initiative : " + k.init.f], ["Vitesse", String(k.vitesse.v).replace(".", ",") + " m", "Vitesse : " + k.vitesse.f], ["Maîtrise", signe(k.pb), `Bonus de maîtrise : 2 + (niveau ${k.n} − 1) ÷ 4, arrondi à l'inférieur = ${signe(k.pb)}`], ["Perception passive", k.perception.v, "Perception passive : " + k.perception.f]];
+    tuiles.forEach(([a, b, f]) => { const d = bouton(st, "", () => { const meme = expl.textContent === f && !expl.hidden; expl.hidden = meme; expl.textContent = f; st.querySelectorAll("button").forEach(x => x.removeAttribute("aria-pressed")); if (!meme) d.setAttribute("aria-pressed", "true"); }, "perso-tuile"); e("small", { text: a }, d); e("b", { text: b }, d); d.setAttribute("aria-label", f); });
+    e("p", { class: "aide", text: "Touche une case pour voir le détail du calcul." }, c);
+    if (TABLE.pv != null && TABLE.pj === p.id) e("p", { class: "resume", text: `À la table : ${TABLE.pv} / ${k.pv.v} PV` }, c);
     const ca = e("div", { class: "perso-caracs resultat" }, c);
-    R.CARACS.forEach(([id, , ab]) => { const d = e("div", { class: "perso-car" + (classeBase(F).sauv.includes(id) ? " maitrise" : "") }, ca); e("small", { text: ab }, d); e("b", { text: k.s[id] }, d); e("span", { text: signe(k.m[id]) }, d); e("small", { class: "sv", text: "JS " + signe(k.sauv[id]) }, d); });
-    const b1 = bloc(c, "Compétences", !apercu);
+    R.CARACS.forEach(([id, , ab]) => { const d = e("div", { class: "perso-car" + (k.sauv[id].prof ? " maitrise" : "") }, ca); e("small", { text: ab }, d); e("b", { text: k.s[id] }, d); e("span", { text: signe(k.m[id]) }, d); e("small", { class: "sv", text: "JS " + signe(k.sauv[id].v) }, d); });
+    if (!apercu) sectionJets(c, F, k, p);
+    const b0 = bloc(c, "Détail des calculs", apercu);
+    e("h4", { text: "Caractéristiques" }, b0);
+    R.CARACS.forEach(([id, nom]) => e("p", { text: `${nom} : ${formule(k.detCar[id], k.s[id])} → modificateur (${k.s[id]} − 10) ÷ 2 = ${signe(k.m[id])}` }, b0));
+    e("h4", { text: "Jets de sauvegarde" }, b0);
+    R.CARACS.forEach(([id, nom]) => e("p", { text: `${nom} : ${k.sauv[id].f}` }, b0));
+    e("h4", { text: "Combat" }, b0);
+    [["Classe d'armure", k.ca.f], ["Points de vie", k.pv.f], ["Initiative", k.init.f], ["Vitesse", k.vitesse.f], ["Perception passive", k.perception.f]].forEach(([a, f]) => e("p", { text: `${a} : ${f}` }, b0));
+    k.attaques.filter(a => a.type === "arme").forEach(a => e("p", { text: `${a.nom} : attaque ${a.att.f} ; dégâts ${a.groupes.map(g => g.n + "d" + g.f).join(" + ")}${a.bonusDeg.length ? " + " + formule(a.bonusDeg) : ""} ${a.groupes[0] ? a.groupes[0].type : "contondants"}` }, b0));
+    if (k.sorts) { e("h4", { text: "Sorts" }, b0); e("p", { text: "DD des sorts : " + k.sorts.dd.f }, b0); e("p", { text: "Attaque de sort : " + k.sorts.att.f }, b0); }
+    const b1 = bloc(c, "Compétences", false);
     const ul = e("ul", { class: "perso-liste-comp" }, b1);
-    R.COMPETENCES.forEach(([id, nom, car]) => { const li = e("li", { class: k.comps.has(id) ? "maitrise" : "" }, ul); e("span", { text: `${nom} (${CAR[car].ab})` }, li); e("b", { text: signe(k.comp[id]) }, li); });
+    R.COMPETENCES.forEach(([id, nom, car]) => { const li = e("li", { class: k.comp[id].prof ? "maitrise" : "", title: k.comp[id].f }, ul); e("span", { text: `${nom} (${CAR[car].ab})${k.comp[id].exp ? " ★" : ""}` }, li); e("b", { text: signe(k.comp[id].v) }, li); e("small", { class: "perso-mini-formule", text: k.comp[id].f }, li); });
+    if (k.ress.length) { const b = bloc(c, "Ressources de classe"); k.ress.forEach(([a, v, f]) => { const p2 = e("p", {}, b); e("b", { text: `${a} : ${v}` }, p2); p2.appendChild(document.createTextNode(" — " + f)); }); }
     if (k.sorts) {
-      const b = bloc(c, "Sorts", !apercu);
-      e("p", { class: "resume", text: `DD ${k.sorts.dd} · attaque ${signe(k.sorts.att)} · ${CAR[k.sorts.carac].nom}` + (k.sorts.empl.length ? " · emplacements : " + k.sorts.empl.map((n, i) => n ? `${n}×${i + 1}` : "").filter(Boolean).join(", ") : "") }, b);
+      const b = bloc(c, "Sorts", false);
+      e("p", { class: "resume", text: `DD ${k.sorts.dd.v} · attaque ${signe(k.sorts.att.v)} · ${CAR[k.sorts.carac].nom}` + (k.sorts.empl.length ? " · emplacements : " + k.sorts.empl.map((n, i) => n ? `${n}×niv. ${i + 1}` : "").filter(Boolean).join(", ") : "") }, b);
       [["Sorts mineurs", F.mineurs], ["Sorts préparés", F.sorts]].forEach(([tit, ids]) => {
         const l = (ids || []).map(id => D.sortParId[id]).filter(Boolean); if (!l.length) return;
         e("h4", { text: tit }, b); const g = e("div", { class: "perso-puces" }, b);
@@ -595,22 +793,302 @@
       });
     }
     const ds = dons(F);
-    if (ds.length) { const b = bloc(c, "Dons"); ds.forEach(d => { e("h4", { text: `${d.nom} · ${d.origine}` }, b); const t2 = trouverDon(d.nom); if (t2) e("div", { class: "corps", html: md(t2) }, b); }); }
+    if (ds.length) { const b = bloc(c, "Dons et style"); ds.forEach(d => { e("h4", { text: `${d.nom} · ${d.origine}` }, b); const t2 = trouverDon(d.nom); if (t2) e("div", { class: "corps", html: md(t2) }, b); }); }
     const cw = classeWow(F);
     if (cw) article(c, cw.article, "Classe : " + cw.nom);
+    if (F.ordre) { const b = bloc(c, (classeBase(F).ordre || {}).label + " : " + F.ordre); e("p", { text: ORDRES[F.ordre] || "" }, b); }
     const sc = F.sousClasse && sousClassesDispo(F).find(x => x.nom === F.sousClasse);
     if (sc && sc.phb) { const b = bloc(c, "Sous-classe : " + sc.nom); e("div", { class: "corps", html: md(sc.phb.corps || "") }, b); }
     if (sc && sc.srd) aptitudesSRD(c, sc.srd, k.n, "Sous-classe : " + sc.nom);
     aptitudesSRD(c, F.classe, k.n, "Aptitudes de classe");
     const esp = especeDe(F);
     if (esp && estWow(F)) article(c, esp.article, "Espèce : " + esp.nom);
-    if (F.choixClasse) { const b = bloc(c, "Choix de classe"); e("div", { class: "corps", html: md(F.choixClasse) }, b); }
-    const eq = [((classeBase(F).equip.find(x => x[0] === F.equipOption) || [])[1]) && "Classe (" + F.equipOption + ") : " + classeBase(F).equip.find(x => x[0] === F.equipOption)[1], histDe(F) && histDe(F).equip && "Historique : " + histDe(F).equip, F.equipNotes].filter(Boolean);
+    if (F.choixClasse) { const b = bloc(c, "Autres choix de classe"); e("div", { class: "corps", html: md(F.choixClasse) }, b); }
+    const oe = classeBase(F).equip.find(x => x[0] === F.equipOption);
+    const eq = [oe && "Classe (" + F.equipOption + ") : " + oe[1], histDe(F) && histDe(F).equip && "Historique : " + histDe(F).equip, F.equipNotes].filter(Boolean);
     if (eq.length) { const b = bloc(c, "Équipement"); e("div", { class: "corps", html: md(eq.join("\n\n")) }, b); }
     const ident = [["Langues", F.langues], ["Apparence", F.apparence], ["Histoire et personnalité", F.histoireP], ["Note pour le MJ", F.notes]].filter(x => x[1]);
     if (ident.length) { const b = bloc(c, "Identité"); ident.forEach(([a, v]) => { e("h4", { text: a }, b); e("div", { class: "corps", html: md(v) }, b); }); }
   }
+  const ORDRES = {
+    "Protecteur": "Formé au combat : maîtrise des armes de guerre et des armures lourdes.",
+    "Thaumaturge": "Un sort mineur de clerc en plus, et ton modificateur de Sagesse (minimum +1) s'ajoute à tes tests d'Intelligence (Arcanes ou Religion).",
+    "Magicien": "Un sort mineur de druide en plus, et ton modificateur de Sagesse (minimum +1) s'ajoute à tes tests d'Intelligence (Arcanes ou Nature).",
+    "Gardien": "Formé au combat : maîtrise des armes de guerre et des armures intermédiaires."
+  };
+  function choixClasseStructures(c, F) {
+    const cb = classeBase(F); if (!cb) return;
+    if (cb.ordre && F.niveau >= cb.ordre.niv) {
+      const s = champ(c, cb.ordre.label, select(cb.ordre.choix.map(x => [x, `${x} : ${ORDRES[x]}`]), F.ordre, "— choisir —"));
+      s.onchange = () => { F.ordre = s.value; rafraichir(); };
+    }
+    if (cb.style && F.niveau >= cb.style) {
+      const styles = [...new Set(R.STYLES_SRD.concat(D.donsPHB.filter(d => d.categorie === "Style de combat").map(d => d.nom)))].sort((a, b) => a.localeCompare(b, "fr"));
+      const s = champ(c, "Style de combat", select(styles, F.style, "— choisir —"));
+      s.onchange = () => { F.style = s.value; rafraichir(); };
+      const auto = { "Archerie": "+2 aux jets d'attaque à distance (calculé).", "Défense": "+1 à la CA avec une armure (calculé).", "Duel": "+2 aux dégâts avec une arme à une main (option dans tes jets).", "Combat à deux armes": "Modificateur ajouté aux dégâts de la main secondaire (option dans tes jets)." };
+      if (auto[F.style]) e("p", { class: "aide", text: auto[F.style] }, c);
+    } else F.style = "";
+  }
+  // ---------- états du personnage (table de jeu + saisis par le joueur) ----------
+  const ETATS_LISTE = ["À terre", "Agrippé", "Aveuglé", "Charmé", "Effrayé", "Empoisonné", "Entravé", "Étourdi", "Inconscient", "Invisible", "Neutralisé", "Paralysé", "Pétrifié"];
+  const TABLE = { etats: [], epuisement: 0, abo: null, pj: null };
+  function suivreTable(pjId) {
+    TABLE.pj = pjId;
+    if (TABLE.abo || !D.info) return;
+    window.claude.use("db").then(db => {
+      TABLE.abo = db.doc(D.info.campagne + "/etat/table").onSnapshot(d => {
+        const t = d.exists ? d.data() : {}; const moi = (t.combattants || []).find(c => c.ref && c.ref === TABLE.pj);
+        const av = JSON.stringify(TABLE.etats);
+        TABLE.etats = moi ? (moi.etats || []).filter(x => x !== "Concentration") : [];
+        TABLE.pv = moi ? moi.pv : null;
+        if (JSON.stringify(TABLE.etats) !== av) { const z = document.querySelector(".perso-etats"); if (z) dessinerEtats(z); }
+      }, () => {});
+    });
+  }
+  const etatsLocaux = pj => { try { return JSON.parse(localStorage.getItem("lorecraft-etats-" + pj) || "{}"); } catch (x) { return {}; } };
+  const etatsActifs = pj => { const l = etatsLocaux(pj); return { etats: [...new Set(TABLE.etats.concat(l.etats || []))], epuisement: Number(l.epuisement) || 0, table: TABLE.etats }; };
+  function dessinerEtats(z) {
+    const pj = z.dataset.pj; const loc = etatsLocaux(pj); const a = etatsActifs(pj);
+    z.innerHTML = "";
+    e("p", { class: "aide", text: a.table.length ? "États posés par le MJ à la table : " + a.table.join(", ") + ". Tu peux en cocher d'autres." : "Coche tes états actuels : ils changent l'avantage et le désavantage de tes jets." }, z);
+    const g = e("div", { class: "perso-puces" }, z);
+    ETATS_LISTE.forEach(nom => {
+      const surTable = a.table.includes(nom); const actif = a.etats.includes(nom);
+      const b = bouton(g, nom, () => { if (surTable) return; const l = etatsLocaux(pj); l.etats = actif ? (l.etats || []).filter(x => x !== nom) : (l.etats || []).concat(nom); localStorage.setItem("lorecraft-etats-" + pj, JSON.stringify(l)); dessinerEtats(z); }, "puce");
+      b.setAttribute("aria-pressed", String(actif)); if (surTable) b.title = "Posé par le MJ";
+    });
+    const r = e("label", { class: "perso-champ rangee" }, z); e("span", { text: "Épuisement (niveau 0 à 5)" }, r);
+    const i = e("input", { type: "number", min: 0, max: 5, value: loc.epuisement || 0, inputmode: "numeric", style: "width:80px" }, r);
+    i.onchange = () => { const l = etatsLocaux(pj); l.epuisement = Math.max(0, Math.min(5, Number(i.value) || 0)); localStorage.setItem("lorecraft-etats-" + pj, JSON.stringify(l)); };
+  }
 
+  // ---------- avantage / désavantage ----------
+  // Renvoie { auto: [[sens, raison]], options: [{id, sens, raison, ajout?}] } pour un jet donné.
+  function sourcesAvantage(F, k, jet, pj) {
+    const auto = [], options = [];
+    const { etats, epuisement } = etatsActifs(pj);
+    const a = (sens, r) => auto.push([sens, r]);
+    const o = (id, sens, r, extra) => options.push({ id, sens, raison: r, ...extra });
+    const has = x => etats.includes(x);
+    const esp = especeDe(F) || {}; const espN = sansAcc(esp.nom || "");
+    if (jet.kind === "attaque") {
+      if (has("À terre")) a(-1, "tu es À terre");
+      if (has("Aveuglé")) a(-1, "tu es Aveuglé");
+      if (has("Effrayé")) a(-1, "tu es Effrayé (si la source de ta peur est en vue)");
+      if (has("Empoisonné")) a(-1, "tu es Empoisonné");
+      if (has("Entravé")) a(-1, "tu es Entravé");
+      if (has("Invisible")) a(1, "tu es Invisible");
+      if (has("Agrippé")) o("agrippe", -1, "tu es Agrippé et tu vises une autre créature que celle qui t'agrippe");
+      if (jet.distance) { o("portee-longue", -1, "cible à longue portée"); o("ennemi-proche", -1, "un ennemi visible est à 1,50 m de toi"); o("cible-terre-dist", -1, "cible À terre (attaque à distance)"); }
+      else o("cible-terre", 1, "cible À terre, à 1,50 m de toi");
+      o("cible-vulnerable", 1, "cible Aveuglée, Entravée, Paralysée, Étourdie ou Inconsciente");
+      o("cible-invisible", -1, "tu ne vois pas la cible");
+      if (F.classe === "barbarian" && k.n >= 2 && jet.car === "for" && !jet.distance && jet.typeAtt === "arme") o("temeraire", 1, "Attaque téméraire (les ennemis auront l'avantage contre toi jusqu'à ton prochain tour)");
+      if (F.classe === "rogue" && k.n >= 3) o("visee", 1, "Visée stable (action bonus, sans t'être déplacé ce tour)");
+    }
+    if (jet.kind === "test") {
+      if (has("Empoisonné")) a(-1, "tu es Empoisonné");
+      if (has("Effrayé")) a(-1, "tu es Effrayé (si la source de ta peur est en vue)");
+      if (jet.comp === "discretion" && k.arm && k.arm.grants_stealth_disadvantage) a(-1, "ton armure (" + (NOMS_ARMURES[k.arm.id] || k.arm.name) + ") gêne la Discrétion");
+      if (F.classe === "barbarian" && jet.car === "for") o("rage", 1, "tu es en Rage");
+      if (jet.comp === "perception" || jet.comp === "investigation") o("sens", 1, "un trait ou un sort qui t'aide à percevoir (selon le MJ)");
+    }
+    if (jet.kind === "sauvegarde") {
+      if (has("Entravé") && jet.car === "dex") a(-1, "tu es Entravé");
+      if (["Paralysé", "Pétrifié", "Étourdi", "Inconscient"].some(has) && ["for", "dex"].includes(jet.car)) a(-9, "échec automatique (Paralysé, Pétrifié, Étourdi ou Inconscient)");
+      if (/gnome/.test(espN) && ["int", "sag", "cha"].includes(jet.car)) a(1, "ruse gnome");
+      if (F.classe === "barbarian" && k.n >= 2 && jet.car === "dex" && !has("Neutralisé")) a(1, "Sens du danger");
+      if (F.classe === "barbarian" && jet.car === "for") o("rage", 1, "tu es en Rage");
+      if (/^nain/.test(espN) || esp.id === "dwarf") o("poison", 1, "contre l'état Empoisonné (résilience naine)");
+      if (/elfe/.test(espN) || esp.id === "elf") o("charme", 1, "contre l'état Charmé (ascendance féerique)");
+      if (/halfelin/.test(espN)) o("brave", 1, "contre l'état Effrayé (brave)");
+      if (/goliath/.test(espN)) o("agrippe-fin", 1, "pour mettre fin à l'état Agrippé");
+      o("magie", 1, "un trait qui donne l'avantage contre ce sort ou cet effet (résistance à la magie…)");
+    }
+    if (jet.kind === "init") { if (has("Invisible")) a(1, "tu es Invisible"); if (has("Neutralisé")) a(-1, "tu es Neutralisé"); }
+    if (aDon(F, "chanceux")) o("chanceux", 1, "dépenser un point de chance (don Chanceux)");
+    o("mj-av", 1, "le MJ t'accorde l'avantage"); o("mj-des", -1, "le MJ impose le désavantage");
+    return { auto, options, epuisement };
+  }
+
+  // ---------- fenêtre de jet ----------
+  function fenetre(titre) {
+    document.querySelectorAll(".perso-jet-fond").forEach(x => x.remove());
+    const fond = e("div", { class: "lc-sort-fond perso-jet-fond" }, document.body);
+    const box = e("div", { class: "lc-sort perso-jet", role: "dialog", "aria-modal": "true", "aria-label": titre }, fond);
+    const x = bouton(box, "×", () => fond.remove(), "btn mini lc-sort-fermer"); x.setAttribute("aria-label", "Fermer");
+    fond.addEventListener("click", ev => { if (ev.target === fond) fond.remove(); });
+    e("h2", { text: titre }, box);
+    return box;
+  }
+  function inputDe(parent, faces, valeur, oninput, label) {
+    const i = e("input", { type: "number", min: 1, max: faces, inputmode: "numeric", class: "perso-de", "aria-label": label, placeholder: "d" + faces }, parent);
+    if (valeur) i.value = valeur;
+    i.oninput = () => { const v = Number(i.value); i.classList.toggle("invalide", !!i.value && (v < 1 || v > faces || !Number.isInteger(v))); oninput(); };
+    return i;
+  }
+  // jet = { kind: "attaque"|"test"|"sauvegarde"|"init"|"libre", titre, parts (bonus), car, comp, distance, typeAtt, groupes, bonusDeg, dd, carJS, critMin }
+  function ouvrirJet(F, k, pj, jet) {
+    const box = fenetre(jet.titre);
+    const etat = { choix: {}, d20: ["", ""], des: {}, extras: [], crit: false, poly: false };
+    const zone = e("div", {}, box);
+    const dessiner = () => {
+      const foc = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cle : null;
+      zone.innerHTML = "";
+      let total20 = null;
+      if (jet.kind !== "libre" && !(jet.kind === "attaque" && jet.mode === "sauvegarde")) {
+        const src = sourcesAvantage(F, k, jet, pj);
+        const parts = jet.parts.slice();
+        if (src.epuisement) parts.push([-2 * src.epuisement, "épuisement " + src.epuisement]);
+        const actifs = src.auto.map(([s, r]) => ({ s, r, auto: true })).concat(src.options.filter(x => etat.choix[x.id]).map(x => ({ s: x.sens, r: x.raison })));
+        const echecAuto = actifs.some(x => x.s === -9);
+        const av = actifs.some(x => x.s === 1), des = actifs.some(x => x.s === -1);
+        const sens = echecAuto ? -9 : av && des ? 0 : av ? 1 : des ? -1 : 0;
+        const bandeau = e("div", { class: "perso-avantage " + (sens === 1 ? "av" : sens === -1 ? "des" : sens === -9 ? "des" : "") }, zone);
+        e("b", { text: echecAuto ? "Échec automatique" : sens === 1 ? "Avantage : lance 2d20, garde le plus haut" : sens === -1 ? "Désavantage : lance 2d20, garde le plus bas" : av && des ? "Avantage et désavantage s'annulent : lance 1d20" : "Jet normal : lance 1d20" }, bandeau);
+        if (actifs.length) { const ul = e("ul", {}, bandeau); actifs.forEach(x => e("li", { text: (x.s === 1 ? "▲ " : "▼ ") + x.r }, ul)); }
+        if (src.options.length) {
+          const d = e("details", { class: "perso-options" }, zone); if (src.options.some(x => etat.choix[x.id])) d.open = true;
+          e("summary", { text: `Options possibles (${src.options.length})` }, d);
+          src.options.forEach(x => { const l = e("label", { class: "perso-comp" }, d); const i = e("input", { type: "checkbox" }, l); i.checked = !!etat.choix[x.id]; i.onchange = () => { etat.choix[x.id] = i.checked; dessiner(); }; e("span", { text: (x.sens === 1 ? "▲ Avantage : " : "▼ Désavantage : ") + x.raison }, l); });
+        }
+        e("p", { class: "perso-formule", text: "Bonus : " + formule(parts) }, zone);
+        if (!echecAuto) {
+          const nb = sens === 1 || sens === -1 ? 2 : 1;
+          const r = e("div", { class: "perso-saisie" }, zone); e("span", { text: nb === 2 ? "Tes deux d20 :" : "Ton d20 :" }, r);
+          for (let i = 0; i < nb; i++) { const inp = inputDe(r, 20, etat.d20[i], () => { etat.d20[i] = inp.value; maj(); }, "d20 n° " + (i + 1)); inp.dataset.cle = "d20-" + i; }
+          const res = e("div", { class: "perso-resultat" }, zone);
+          const maj = () => {
+            const v = etat.d20.slice(0, nb).map(Number).filter(x => x >= 1 && x <= 20);
+            if (v.length < nb) { res.innerHTML = ""; return; }
+            const garde = nb === 2 ? (sens === 1 ? Math.max(...v) : Math.min(...v)) : v[0];
+            const tot = garde + somme(parts);
+            const crit = jet.kind === "attaque" && garde >= (jet.critMin || 20);
+            res.innerHTML = "";
+            e("b", { class: "perso-total", text: String(tot) }, res);
+            e("span", { text: (nb === 2 ? `d20 : ${v.join(" et ")}, ${sens === 1 ? "le plus haut" : "le plus bas"} est gardé. ` : "") + formule([[garde, "d20"]].concat(parts), tot) }, res);
+            if (jet.kind === "attaque") e("p", { class: "aide", text: `Tu touches si ${tot} est égal ou supérieur à la CA de la cible.` }, res);
+            if (v.includes(1) && (especeDe(F) || {}).id === "halfling") e("p", { class: "aide", text: "Chanceux (halfelin) : tu peux relancer un 1 au d20 et garder le nouveau résultat." }, res);
+            if (garde === 20 && jet.kind === "attaque") e("p", { class: "perso-crit", text: "20 naturel : coup critique ! Les dés de dégâts sont lancés deux fois." }, res);
+            else if (crit) e("p", { class: "perso-crit", text: `${garde} naturel : coup critique (Critique amélioré) ! Les dés de dégâts sont lancés deux fois.` }, res);
+            else if (garde === 1 && jet.kind === "attaque") e("p", { class: "alerte-texte", text: "1 naturel : l'attaque rate automatiquement." }, res);
+            if (jet.kind === "attaque" && etat.crit !== crit) { etat.crit = crit; dessinerDegats(); }
+          };
+          setTimeout(maj, 0);
+          total20 = true;
+        }
+      } else if (jet.mode === "sauvegarde") {
+        e("p", { class: "perso-avantage", html: `<b>Les cibles font un jet de sauvegarde de ${esc(CAR[jet.carJS] ? CAR[jet.carJS].nom : "?")} contre ton DD ${jet.dd.v}.</b>` }, zone);
+        e("p", { class: "perso-formule", text: "DD : " + jet.dd.f }, zone);
+      }
+      const degZone = e("div", {}, zone);
+      const dessinerDegats = () => {
+        degZone.innerHTML = "";
+        if (jet.kind !== "attaque" && jet.kind !== "libre") return;
+        e("h3", { text: jet.kind === "libre" ? "Tes dés" : "Dégâts" + (etat.crit ? " (critique : dés doublés)" : "") }, degZone);
+        const opts = optionsDegats(F, k, jet);
+        if (opts.length) { const g = e("div", { class: "perso-options-deg" }, degZone); opts.forEach(x => { const l = e("label", { class: "perso-comp" }, g); const i = e("input", { type: "checkbox" }, l); i.checked = !!etat.choix["deg-" + x.id]; i.onchange = () => { etat.choix["deg-" + x.id] = i.checked; dessiner(); }; e("span", { text: x.label }, l); }); }
+        const groupes = groupesActifs(F, k, jet, etat, opts);
+        const tableau = e("div", { class: "perso-groupes" }, degZone);
+        const totaux = {}; const lignes = []; let complet = true;
+        groupes.forEach((g, gi) => {
+          const nbDes = g.n * (etat.crit && !g.fixe ? 2 : 1);
+          const r = e("div", { class: "perso-groupe" }, tableau);
+          const t = e("div", { class: "perso-groupe-tete" }, r);
+          e("b", { text: nbDes ? `${nbDes}d${g.f}` : "" }, t); e("span", { text: `${g.type}${g.source ? " · " + g.source : ""}` }, t);
+          if (g.extra) bouton(t, "Retirer", () => { etat.extras.splice(g.extra - 1, 1); dessiner(); }, "btn mini");
+          const ds = e("div", { class: "perso-saisie" }, r);
+          const vals = [];
+          for (let i = 0; i < nbDes; i++) { const cle = `g${gi}-${i}`; const inp = inputDe(ds, g.f, etat.des[cle], () => { etat.des[cle] = inp.value; calc(); }, `${g.type}, dé ${i + 1} sur ${nbDes} (d${g.f})`); inp.dataset.cle = cle; vals.push(cle); }
+          g._cles = vals;
+        });
+        const res = e("div", { class: "perso-resultat" }, degZone);
+        const calc = () => {
+          res.innerHTML = ""; const parType = {}; const det = {}; let ok = true;
+          groupes.forEach(g => {
+            const v = g._cles.map(c => Number(etat.des[c])).filter(x => x >= 1 && x <= g.f);
+            if (v.length < g._cles.length) ok = false;
+            const sDes = v.reduce((a, b) => a + b, 0);
+            parType[g.type] = (parType[g.type] || 0) + sDes + (g.bonus || []).reduce((a, [b]) => a + b, 0);
+            det[g.type] = (det[g.type] || []).concat(g._cles.length ? [[sDes, `${g._cles.length}d${g.f}${g.source ? " " + g.source : ""} : ${v.join("+") || "?"}`]] : []).concat(g.bonus || []);
+          });
+          if (!ok) { e("p", { class: "aide", text: "Entre la valeur de chaque dé lancé." }, res); return; }
+          let total = 0;
+          Object.entries(parType).forEach(([t, v]) => { const vv = Math.max(t === "soins" ? 0 : 0, v); total += vv; const p = e("p", { class: "perso-formule" }, res); e("b", { text: `${vv} ${t === "soins" ? "points de vie rendus" : "dégâts " + t}` }, p); p.appendChild(document.createTextNode(" : " + formule(det[t], vv))); });
+          if (Object.keys(parType).length > 1) e("b", { class: "perso-total", text: `Total : ${total}` }, res);
+          else if (Object.keys(parType).length === 1) e("b", { class: "perso-total", text: String(total) }, res);
+          if (jet.mode === "sauvegarde") e("p", { class: "aide", text: "Une cible qui réussit sa sauvegarde ne subit en général que la moitié des dégâts (voir le sort)." }, res);
+        };
+        calc();
+        // Ajouter des dés d'un autre type
+        const f = e("form", { class: "perso-ajout" }, degZone);
+        const nb = e("input", { type: "number", min: 1, max: 20, value: 1, inputmode: "numeric", "aria-label": "Nombre de dés" }, f);
+        const fa = select([4, 6, 8, 10, 12, 20].map(x => [x, "d" + x]), 6); fa.setAttribute("aria-label", "Type de dé"); f.appendChild(fa);
+        const ty = select(R.TYPES_DEGATS, jet.kind === "libre" ? "perforants" : "nécrotiques"); ty.setAttribute("aria-label", "Type de dégâts"); f.appendChild(ty);
+        const bo = e("input", { type: "number", value: 0, inputmode: "numeric", "aria-label": "Bonus fixe", title: "Bonus fixe" }, f);
+        e("button", { class: "btn", text: "+ Ajouter ces dés" }, f);
+        f.onsubmit = ev => { ev.preventDefault(); etat.extras.push({ n: Math.max(1, Math.min(20, +nb.value || 1)), f: +fa.value, type: ty.value, bonus: +bo.value ? [[+bo.value, "bonus"]] : [], source: "ajouté" }); dessiner(); };
+      };
+      dessinerDegats();
+      if (foc) { const x = zone.querySelector(`[data-cle="${foc}"]`); if (x) x.focus(); }
+    };
+    dessiner();
+  }
+  function optionsDegats(F, k, jet) {
+    const l = [];
+    if (jet.typeAtt === "arme" && jet.polyvalente) l.push({ id: "poly", label: `Arme tenue à deux mains (polyvalente : ${jet.polyvalente})` });
+    if (F.classe === "barbarian" && jet.typeAtt === "arme" && jet.car === "for") l.push({ id: "rage", label: `En Rage : +${bonusRage(k.n)} aux dégâts` });
+    if (F.style === "Duel" && jet.typeAtt === "arme" && !jet.distance && !(jet.props || []).includes("deux mains")) l.push({ id: "duel", label: "Style Duel (arme à une main, rien dans l'autre) : +2 aux dégâts" });
+    if (jet.typeAtt === "arme" && (jet.props || []).includes("légère")) l.push({ id: "secondaire", label: "Attaque de la main secondaire (pas de modificateur aux dégâts" + (F.style === "Combat à deux armes" ? ", sauf avec le style Combat à deux armes" : "") + ")" });
+    if (F.classe === "rogue" && jet.typeAtt === "arme" && (jet.distance || (jet.props || []).includes("finesse"))) l.push({ id: "sournoise", label: `Attaque sournoise : +${Math.ceil(k.n / 2)}d6 (une fois par tour)` });
+    if (F.classe === "paladin" && jet.typeAtt === "arme" && !jet.distance) l.push({ id: "chatiment", label: "Châtiment divin (emplacement niv. 1) : +2d8 radiants" }, { id: "chatiment-plus", label: "…emplacement plus haut ou cible fiélon/mort-vivant : +1d8 radiants" });
+    if (F.classe === "ranger") l.push({ id: "marque", label: "Marque du chasseur : +1d6 de force" });
+    return l;
+  }
+  function groupesActifs(F, k, jet, etat, opts) {
+    const on = id => !!etat.choix["deg-" + id];
+    let groupes = (jet.groupes || []).map(g => ({ ...g }));
+    let bonus = (jet.bonusDeg || []).slice();
+    if (on("poly") && jet.polyvalente && groupes[0]) { const [n, f] = jet.polyvalente.split("d").map(Number); groupes[0] = { ...groupes[0], n, f }; }
+    if (on("secondaire") && !(F.style === "Combat à deux armes")) bonus = bonus.filter(([v]) => v < 0);
+    if (on("rage")) bonus.push([bonusRage(k.n), "Rage"]);
+    if (on("duel")) bonus.push([2, "style Duel"]);
+    if (groupes.length) groupes[0].bonus = (groupes[0].bonus || []).concat(bonus); else if (bonus.length) groupes.push({ n: 0, f: 1, type: jet.typeDeg || "contondants", bonus, fixe: true });
+    if (on("sournoise")) groupes.push({ n: Math.ceil(k.n / 2), f: 6, type: groupes[0] ? groupes[0].type : "perforants", source: "attaque sournoise" });
+    if (on("chatiment")) groupes.push({ n: 2, f: 8, type: "radiants", source: "châtiment" });
+    if (on("chatiment-plus")) groupes.push({ n: 1, f: 8, type: "radiants", source: "châtiment +" });
+    if (on("marque")) groupes.push({ n: 1, f: 6, type: "force", source: "marque du chasseur" });
+    return groupes.concat(etat.extras.map((x, i) => ({ ...x, extra: i + 1 })));
+  }
+  // Liste des jets disponibles sur la fiche.
+  function sectionJets(c, F, k, pj) {
+    suivreTable(pj.id);
+    const b = bloc(c, "🎲 Jets (avec tes vrais dés)", true);
+    e("p", { class: "aide", text: "Choisis un jet : l'app t'indique quoi lancer et si tu as l'avantage. Lance tes dés, entre les résultats, et elle fait le calcul." }, b);
+    const ze = e("div", { class: "perso-etats" }, b); ze.dataset.pj = pj.id; dessinerEtats(ze);
+    const g1 = e("div", { class: "perso-jets" }, b);
+    e("h4", { text: "Attaques et sorts" }, g1);
+    const la = e("div", { class: "perso-jets-liste" }, g1);
+    k.attaques.forEach(a => {
+      const sous = a.type === "sort" ? (a.mode === "attaque" ? `attaque ${signe(a.att.v)}` : a.mode === "sauvegarde" ? `DD ${a.dd.v} (${CAR[a.carJS] ? CAR[a.carJS].ab : "?"})` : "") + (a.groupes.length ? " · " + a.groupes.map(g => `${g.n}d${g.f} ${g.type}`).join(" + ") : "")
+        : `${signe(a.att.v)} · ${a.groupes.length ? a.groupes.map(g => `${g.n}d${g.f}`).join(" + ") + (somme(a.bonusDeg) ? signe(somme(a.bonusDeg)) : "") : Math.max(0, somme(a.bonusDeg))} ${a.groupes[0] ? a.groupes[0].type : "contondants"}${a.prof ? "" : " · non maîtrisée"}${a.maitrise ? " · botte " + a.maitrise : ""}`;
+      const bt = bouton(la, "", () => ouvrirJet(F, k, pj.id, { kind: "attaque", titre: a.nom, parts: a.att ? a.att.parts : [], car: a.car, distance: a.distance || (a.sort && /\d+\s*m/.test(a.sort.portee || "") && !/^1,5/.test(a.sort.portee || "")), typeAtt: a.type, mode: a.mode, carJS: a.carJS, dd: a.dd, groupes: a.groupes, bonusDeg: a.bonusDeg, polyvalente: a.polyvalente, props: a.props, critMin: a.type === "arme" ? k.critMin : 20, typeDeg: "contondants" }), "perso-jet-btn");
+      e("b", { text: a.nom }, bt); e("small", { text: sous }, bt);
+    });
+    e("h4", { text: "Tests de compétence" }, g1);
+    const lc = e("div", { class: "perso-jets-liste compact" }, g1);
+    R.COMPETENCES.forEach(([id, nom, car]) => { const x = k.comp[id]; const bt = bouton(lc, "", () => ouvrirJet(F, k, pj.id, { kind: "test", titre: `Test : ${nom}`, parts: x.parts, car, comp: id }), "perso-jet-btn" + (x.prof ? " maitrise" : "")); e("b", { text: nom }, bt); e("small", { text: signe(x.v) }, bt); });
+    e("h4", { text: "Tests de caractéristique et sauvegardes" }, g1);
+    const ls = e("div", { class: "perso-jets-liste compact" }, g1);
+    R.CARACS.forEach(([id, nom, ab]) => {
+      const bt = bouton(ls, "", () => ouvrirJet(F, k, pj.id, { kind: "test", titre: `Test de ${nom}`, parts: [[k.m[id], ab]], car: id }), "perso-jet-btn"); e("b", { text: nom }, bt); e("small", { text: "test " + signe(k.m[id]) }, bt);
+      const bs = bouton(ls, "", () => ouvrirJet(F, k, pj.id, { kind: "sauvegarde", titre: `Sauvegarde de ${nom}`, parts: k.sauv[id].parts, car: id }), "perso-jet-btn" + (k.sauv[id].prof ? " maitrise" : "")); e("b", { text: "JS " + ab }, bs); e("small", { text: signe(k.sauv[id].v) }, bs);
+    });
+    const lo = e("div", { class: "perso-jets-liste compact" }, g1);
+    const bi = bouton(lo, "", () => ouvrirJet(F, k, pj.id, { kind: "init", titre: "Initiative", parts: k.init.parts, car: "dex" }), "perso-jet-btn"); e("b", { text: "Initiative" }, bi); e("small", { text: signe(k.init.v) }, bi);
+    const bl = bouton(lo, "", () => ouvrirJet(F, k, pj.id, { kind: "libre", titre: "Jet libre (dégâts, soins…)", groupes: [], bonusDeg: [] }), "perso-jet-btn"); e("b", { text: "Jet libre" }, bl); e("small", { text: "plusieurs types de dés" }, bl);
+  }
   // ---------- côté MJ ----------
   async function ficheModal(p) {
     document.querySelectorAll(".lc-sort-fond.perso-modal").forEach(x => x.remove());
