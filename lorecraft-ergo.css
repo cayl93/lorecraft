@@ -370,3 +370,31 @@ body:has(.perso-app) .lc-flottant { display: none; }
 .jet-formule { display: block; color: var(--brume); font-size: 12px; }
 .jet-carte .puces { margin: 6px 0; }
 .jet-carte .puce[aria-pressed="true"] { background: var(--luno); color: #0b1020; }
+
+/* ---------- Séances enregistrées et analyse ---------- */
+.seances { margin-top: 24px; padding: 14px; border: 1px solid var(--trait); border-radius: 14px; background: var(--voile); }
+.seances h2 { margin-top: 0; }
+.seance { border-top: 1px solid var(--trait); padding: 10px 0; }
+.seance small { color: var(--brume); }
+.seance-transcription .corps { white-space: pre-wrap; font-size: 13.5px; max-height: 40vh; overflow: auto; }
+.lc-rec { position: fixed; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 60; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 20px); padding: 8px 12px; border-radius: 14px; background: rgba(30,10,12,.95); border: 1px solid var(--alerte); box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.lc-rec small { color: var(--brume); }
+.lc-rec-point { width: 12px; height: 12px; border-radius: 50%; background: #ff4d4d; animation: lc-rec 1.2s infinite; }
+.lc-rec-point.pause { background: var(--brume); animation: none; }
+@keyframes lc-rec { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .lc-rec-point { animation: none; } }
+.lc-rec-interim { width: 100%; color: var(--brume); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.mode-tel .lc-rec { bottom: calc(80px + env(safe-area-inset-bottom)); }
+.seance-revision { max-width: 760px; max-height: 92vh; overflow: auto; }
+.seance-revision h3 { font: 18px var(--display); color: var(--suno); margin: 18px 0 8px; }
+.seance-alerte { border-left: 4px solid var(--luno); background: var(--voile2); border-radius: 0 10px 10px 0; padding: 8px 12px; margin: 8px 0; }
+.seance-alerte.attention { border-left-color: var(--suno); }
+.seance-alerte.important { border-left-color: var(--alerte); }
+.seance-alerte.vue { opacity: .55; }
+.seance-compare { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; font-size: 14px; }
+.seance-revision q { display: block; font-style: italic; color: var(--brume); font-size: 13.5px; margin: 4px 0; }
+.seance-prop { border-top: 1px solid var(--trait); padding: 8px 0; }
+.seance-conf { display: block; font-size: 12px; color: var(--brume); margin-left: 30px; }
+.seance-conf.haute { color: #9ccc65; } .seance-conf.basse { color: var(--alerte); }
+.seance-prop q { margin-left: 30px; }
+.seance-bas { position: sticky; bottom: -1px; background: var(--voile); padding: 10px 0; border-top: 1px solid var(--trait); }

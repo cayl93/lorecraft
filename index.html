@@ -3116,6 +3116,27 @@ function sansCampagne(c) {
   el("p", { class: "aide", text: "Tu peux faire jouer la même histoire à plusieurs groupes : les scènes, les PNJ et les rencontres restent communs, chaque campagne garde ses propres personnages et sa progression." }, c);
   bouton(c, "Créer une campagne", nouvelleCampagne, "btn or ecriture");
 }
+function ctxSeance(k) {
+  const chemin = CH(`jdr/${hid}/campagnes/${cid}`);
+  return {
+    campagne: chemin, nom: nomCampagne(k), rafraichir: () => afficher(),
+    quetes: () => elementsDe("quete").map(q => ({ id: q.id, nom: nomEl(q), etat: q.etat })),
+    factions: () => ((reglesRenommee() || {}).factions || []),
+    appliquer: {
+      journal: async textes => ecrireT({ ...T, journal: [...(T.journal || []), ...textes.map((texte, i) => ({ t: Date.now() + i, texte }))] }),
+      note: async texte => { const kk = camp(); const notes = (kk.notes ? kk.notes + "\n\n" : "") + texte; kk.notes = notes; await db.doc(chemin).set({ notes }, { merge: true }); },
+      quete: async (id, etatQ) => { const q = EL[id]; if (!q) return; const { id: _i, ...reste } = q; EL[id] = { ...q, etat: etatQ }; await db.doc(CH(`jdr/${hid}/elements/${id}`)).set({ ...reste, etat: etatQ }); },
+      objet: async (nom, qte, action) => {
+        let objets = INV.objets.map(o => ({ ...o })); const ex = objets.find(o => (o.nom || "").toLowerCase() === nom.toLowerCase());
+        if (action === "retrait") { if (ex) ex.qte = (+ex.qte || 1) - qte; objets = objets.filter(o => (+o.qte || 1) > 0); }
+        else if (ex) ex.qte = (+ex.qte || 1) + qte; else objets.push({ id: nouvelId("o"), nom, note: "Ajouté après la séance", qte });
+        ecrireInv({ ...INV, objets });
+      },
+      pieces: async delta => { const p = { ...INV.pieces }; Object.entries(delta).forEach(([cle, v]) => { p[cle] = Math.max(0, (+p[cle] || 0) + v); }); ecrireInv({ ...INV, pieces: p }); },
+      renommee: async (pid, fid, delta) => { const kk = camp(); const sc = kk.renommee || {}; const nv = { ...sc, [pid]: { ...(sc[pid] || {}), [fid]: Math.max(0, (+(sc[pid] || {})[fid] || 0) + delta) } }; kk.renommee = nv; await db.doc(chemin).set({ renommee: nv }, { merge: true }); }
+    }
+  };
+}
 function campagneVue(c) {
   const k = camp(); if (!k) return;
   el("h1", { text: nomCampagne(k) }, c);
@@ -3128,6 +3149,7 @@ function campagneVue(c) {
   });
   if (k.notes) { el("h2", { text: "Notes de campagne" }, c); el("div", { class: "corps", html: md(k.notes) }, c); }
   if (peutEcrire && window.LC_PERSO) LC_PERSO.sectionInvitations(c, CH(`jdr/${hid}/campagnes/${cid}`));
+  if (peutEcrire && window.LC_SEANCE) LC_SEANCE.section(c, ctxSeance(k));
   sectionRenommee(c, k);
   const act = el("div", { class: "barre", style: "margin-top:24px" }, c);
   bouton(act, "Modifier", () => { edition = { type: "campagne", id: k.id, data: { ...k } }; afficher(); }, "btn ecriture");
@@ -6578,6 +6600,7 @@ if (db) pret();
 </script>
 <script src="lorecraft-perso-donnees.js"></script>
 <script src="lorecraft-perso.js"></script>
+<script src="lorecraft-seance.js"></script>
 <script src="lorecraft-ergo.js"></script>
 </body>
 </html>
