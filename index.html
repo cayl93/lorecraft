@@ -1387,8 +1387,29 @@ function enLigne(s) {
     return id ? `<a class="interne" href="#a-${id}">${t}</a>` : `<span class="manquant" title="Pas encore d'article">${t}</span>`;
   });
   s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>").replace(/_([^_\n]+)_/g, "<em>$1</em>");
+  // Renvois au livre de règles : « 📖 Livre p. 42 » devient un lien vers le PDF relié à l'univers.
+  s = s.replace(/📖\s*(?:Livre\s*)?p\.\s*(\d+)/g, '<a class="lien-livre" href="#" data-page="$1" title="Ouvrir le livre à la page $1">📖 Livre p. $1</a>');
   return s;
 }
+// Livre de règles relié à l'univers (document regles/livre : { url, decalage }).
+const LIVRE = { u: null, doc: null };
+function chargerLivre() {
+  if (LIVRE.u === uid || !db) return Promise.resolve(LIVRE.doc);
+  LIVRE.u = uid; LIVRE.doc = null;
+  return db.doc(CH("regles/livre")).get().then(d => { LIVRE.doc = d.exists ? d.data() : null; return LIVRE.doc; }).catch(() => null);
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest("a.lien-livre"); if (!a) return;
+  e.preventDefault();
+  const page = +a.dataset.page || 1;
+  const ouvrir = doc => {
+    if (!doc || !doc.url) { etat("Aucun livre n'est relié à cet univers.", true); return null; }
+    return doc.url + "#page=" + (page + (+doc.decalage || 0));
+  };
+  if (LIVRE.u === uid) { const u = ouvrir(LIVRE.doc); if (u) window.open(u, "_blank", "noopener"); return; }
+  const w = window.open("", "_blank");
+  chargerLivre().then(doc => { const u = ouvrir(doc); if (u && w) w.location.href = u; else if (w) w.close(); });
+});
 function md(texte) {
   const blocs = (texte || "").replace(/\r/g, "").split(/\n\s*\n/);
   return blocs.map(b => {
@@ -2856,7 +2877,7 @@ function sectionRenommee(c, k) {
         const ul = el("ul", { class: "renom-avantages" }, d);
         f.avantages.slice().sort((a, b) => a.seuil - b.seuil).forEach(a => { const li = el("li", { class: meilleur >= a.seuil ? "atteint" : "" }, ul); el("b", { text: a.seuil + "+ " }, li); li.appendChild(document.createTextNode(a.texte)); });
       }
-      if (f.page) el("p", { class: "aide", text: "📖 Livre p. " + f.page }, d);
+      if (f.page) el("p", { class: "aide", html: enLigne("📖 Livre p. " + f.page) }, d);
     });
   });
 }

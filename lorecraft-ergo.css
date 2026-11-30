@@ -215,3 +215,5 @@ details.renom > summary::-webkit-details-marker { display: none; }
 .renom-avantages { margin: 8px 0 0; padding-left: 18px; color: var(--brume); font-size: 14px; }
 .renom-avantages li.atteint { color: var(--encre); }
 .renom-avantages li.atteint b { color: var(--suno); }
+
+.lien-livre { color: var(--suno); text-decoration: none; border-bottom: 1px dotted rgba(233,185,73,.6); white-space: nowrap; }
