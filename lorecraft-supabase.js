@@ -177,7 +177,7 @@
   // ---------- images et fichiers ----------
   // Images venues de la version Claude : servies par GitHub Pages (dossier blobs/).
   const ANCIENNES = window.LORECRAFT_BLOBS || {};
-  const blobUrl = id => ANCIENNES[id] ? `blobs/${id}.${ANCIENNES[id]}` : `${SB_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(id)}`;
+  const blobUrl = id => /^(data:|https?:)/.test(String(id || "")) ? id : ANCIENNES[id] ? `blobs/${id}.${ANCIENNES[id]}` : `${SB_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(id)}`;
   function nouvelIdFichier() { const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, "0")).join(""); }
   const assets = Object.freeze({
     upload: async (fichier, idForce) => {

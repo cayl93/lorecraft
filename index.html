@@ -2610,7 +2610,7 @@ function router() {
   else if (h === "#jdr") vueId = "jdr";
   else if (h === "#roman") vueId = "roman";
   else if (h === "#carte") vueId = "carte";
-  else if (h === "#joueurs" || h === "#tele" || h === "#joueur") vueId = "joueurs";
+  else if (h === "#joueurs" || h === "#tele" || h === "#joueur" || h.startsWith("#perso")) vueId = "joueurs";
   else if (h.startsWith("#a-")) courant.article = h.slice(3);
   courant.vue = vueId;
   $("#wiki").classList.toggle("active", vueId === "wiki");
@@ -2622,7 +2622,7 @@ function router() {
   $("#joueurs").classList.toggle("active", vueId === "joueurs");
   document.body.classList.toggle("mode-joueurs", vueId === "joueurs");
   document.body.classList.toggle("mode-tele", h === "#tele" || h === "#joueurs");
-  document.body.classList.toggle("mode-tel", h === "#joueur");
+  document.body.classList.toggle("mode-tel", h === "#joueur" || h.startsWith("#perso"));
   if (vueId !== "roman") document.body.classList.remove("concentration");
   $("#outils-liens").hidden = vueId !== "liens";
   $("#outils-chrono").hidden = vueId !== "chronologie";
@@ -3114,6 +3114,7 @@ function campagneVue(c) {
     el("b", { text: n }, a); el("span", { text: lab }, a);
   });
   if (k.notes) { el("h2", { text: "Notes de campagne" }, c); el("div", { class: "corps", html: md(k.notes) }, c); }
+  if (peutEcrire && window.LC_PERSO) LC_PERSO.sectionInvitations(c, CH(`jdr/${hid}/campagnes/${cid}`));
   sectionRenommee(c, k);
   const act = el("div", { class: "barre", style: "margin-top:24px" }, c);
   bouton(act, "Modifier", () => { edition = { type: "campagne", id: k.id, data: { ...k } }; afficher(); }, "btn ecriture");
@@ -3382,7 +3383,8 @@ function formulaire(c) {
     } else if (type === "pj") {
       if (!cid) return;
       const nid = id || nouvelId("pj");
-      if (await sauver(() => db.doc(CH(`jdr/${hid}/campagnes/${cid}/pj/${nid}`)).set({ type, ...data }))) { PJ[nid] = { id: nid, type, ...data }; edition = null; afficher(); }
+      const garde = id && PJ[id] ? Object.fromEntries(["fiche", "joueurId", "creePar", "maj"].filter(x => PJ[id][x] !== undefined).map(x => [x, PJ[id][x]])) : {};
+      if (await sauver(() => db.doc(CH(`jdr/${hid}/campagnes/${cid}/pj/${nid}`)).set({ ...garde, type, ...data }))) { PJ[nid] = { id: nid, ...garde, type, ...data }; edition = null; afficher(); }
     } else {
       const nid = id || nouvelId(type);
       if (await sauver(() => db.doc(CH(`jdr/${hid}/elements/${nid}`)).set({ type, ...data }))) {
@@ -3407,6 +3409,10 @@ function liste(c, type) {
   const g = el("div", { class: "fiches" }, c);
   items.forEach(e => {
     let rangee = g;
+    if (type === "pj" && e.fiche && window.LC_PERSO) {
+      rangee = el("div", { class: "fiche-rangee" }, g);
+      setTimeout(() => { const fb = bouton(rangee, "Fiche", () => LC_PERSO.ficheModal(e), "btn lancer-direct"); fb.title = "Fiche complète créée par le joueur"; fb.setAttribute("aria-label", "Fiche complète de " + nomEl(e)); }, 0);
+    }
     if (peutEcrire && (type === "scene" || type === "rencontre")) {
       rangee = el("div", { class: "fiche-rangee" }, g);
       setTimeout(() => {
@@ -3703,6 +3709,7 @@ function vueTel(r) {
   const tete = el("div", { class: "tel-tete" }, r);
   el("span", { class: "tel-titre", text: (h && h.titre) || "Lorecraft" }, tete);
   const pjsL = pjs();
+  if (!TEL_PJ && window.LC_PERSO && LC_PERSO.code()) { const mien = pjsL.find(p => p.creePar === "joueur" && p.id === lire("lorecraft-tel-pj", "")); if (mien) TEL_PJ = mien.id; }
   if (pjsL.length) {
     const s = el("select", { "aria-label": "Mon personnage", class: "tel-pj" }, tete);
     el("option", { value: "", text: "Je joue…" }, s);
@@ -3783,8 +3790,8 @@ function vueTel(r) {
     el("p", { class: "aide", text: "Ces jets restent sur ton téléphone." }, corps);
   }
   const nav = el("nav", { class: "tel-nav", "aria-label": "Sections" }, r);
-  [["scene", "image", "Scène"], ["combat", "epee", "Combat"], ["savoir", "livre", "Savoir"], ["univers", "globe", "Univers"]].forEach(([id, ic, lab]) => {
-    const b = bouton(nav, "", () => { if (id === "univers") { location.hash = "#wiki"; return; } TEL_ONGLET = id; vueJoueurs(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { class: "ico ico-" + ic, "aria-hidden": "true" }, b); el("small", { text: lab }, b);
+  [["scene", "image", "Scène"], ["combat", "epee", "Combat"], ["savoir", "livre", "Savoir"], ["perso", "plume", "Perso"], ["univers", "globe", "Univers"]].forEach(([id, ic, lab]) => {
+    const b = bouton(nav, "", () => { if (id === "univers") { location.hash = "#wiki"; return; } if (id === "perso") { location.hash = "#perso"; return; } TEL_ONGLET = id; vueJoueurs(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { class: "ico ico-" + ic, "aria-hidden": "true" }, b); el("small", { text: lab }, b);
     if (id === o) b.setAttribute("aria-current", "page");
     if (id === "combat" && monTour && o !== "combat") b.classList.add("alerte");
   });
@@ -4343,6 +4350,7 @@ function vueTele(r) {
 }
 function vueJoueurs() {
   const r = $("#joueurs"); if (!r) return;
+  if (location.hash.startsWith("#perso")) { if (window.LC_PERSO) LC_PERSO.afficher(r); return; }
   r.innerHTML = "";
   if (location.hash === "#joueur") { vueTel(r); return; }
   vueTele(r); return;
@@ -6472,6 +6480,8 @@ window.CARTE = { afficher: () => afficher(), pret, changerUnivers, reperesDe, ou
 if (db) pret();
 })();
 </script>
+<script src="lorecraft-perso-donnees.js"></script>
+<script src="lorecraft-perso.js"></script>
 <script src="lorecraft-ergo.js"></script>
 </body>
 </html>
