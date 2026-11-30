@@ -4,12 +4,12 @@
   const $ = s => document.querySelector(s);
 
   // ---------- onglets : icône + libellé court pour la barre du bas ----------
-  const ICONES = { "onglet-wiki": ["📖", "Wiki"], "onglet-carte": ["🗺️", "Carte"], "onglet-liens": ["🕸️", "Liens"], "onglet-chronologie": ["⏳", "Temps"], "onglet-roman": ["✒️", "Roman"], "onglet-jdr": ["🎲", "JdR"] };
+  const ICONES = { "onglet-wiki": ["livre", "Wiki"], "onglet-carte": ["carte", "Carte"], "onglet-liens": ["liens", "Liens"], "onglet-chronologie": ["temps", "Temps"], "onglet-roman": ["plume", "Roman"], "onglet-jdr": ["de", "JdR"] };
   function habillerOnglet(a, ic, court) {
     if (a.querySelector(".ic")) return;
     const long = document.createElement("span"); long.className = "long";
     while (a.firstChild) long.appendChild(a.firstChild);
-    const i = document.createElement("span"); i.className = "ic"; i.setAttribute("aria-hidden", "true"); i.textContent = ic;
+    const i = document.createElement("span"); i.className = "ic ico ico-" + ic; i.setAttribute("aria-hidden", "true");
     const c = document.createElement("span"); c.className = "court"; c.textContent = court;
     a.append(i, long, c);
   }
@@ -64,8 +64,18 @@
     document.body.classList.add("lecteur");
     const nav = $("body > header nav"); if (!nav || nav.querySelector("#onglet-partie")) return;
     const a = document.createElement("a"); a.href = "#joueur"; a.id = "onglet-partie"; a.title = "La partie en cours"; a.textContent = "Partie";
-    nav.appendChild(a); habillerOnglet(a, "⚔️", "Partie");
+    nav.appendChild(a); habillerOnglet(a, "epee", "Partie");
   }
+
+  // Léger fondu à chaque changement de vue ou de page.
+  function animer() {
+    const v = document.querySelector("main .vue.active"); if (!v) return;
+    const cible = v.querySelector("#page, #jdr-contenu, .page") || v;
+    cible.classList.remove("lc-anim"); void cible.offsetWidth; cible.classList.add("lc-anim");
+  }
+  window.addEventListener("hashchange", () => setTimeout(animer, 0));
+  // Fermer le menu « ⋯ » quand on touche ailleurs.
+  document.addEventListener("click", e => { document.querySelectorAll("details.menu-plus[open]").forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
 
   async function demarrer() {
     habiller(); boutonFiltres();

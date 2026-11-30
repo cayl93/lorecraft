@@ -1464,6 +1464,13 @@ function construireSommaire() {
 }
 $("#recherche-wiki").addEventListener("input", e => { filtreWiki = e.target.value; construireSommaire(); });
 
+// Aide repliée derrière un « i » : présente pour qui la cherche, discrète ensuite.
+function aideRepliable(parent, texte) {
+  const d = el("details", { class: "aide-info" }, parent);
+  el("summary", { text: "ⓘ Aide", "aria-label": "Afficher l'aide" }, d);
+  el("p", { class: "aide", text: texte }, d);
+  return d;
+}
 function boutonSommaire(parent) {
   const b = el("button", { class: "btn bouton-sommaire", text: "☰ Sommaire" }, parent);
   b.onclick = () => { $("#sommaire").dataset.ferme = "false"; };
@@ -1487,7 +1494,7 @@ function pageAccueil() {
   [["#wiki", nb, "articles"], ["#liens", LIENS.length, "liens entre articles"], ["#chronologie", CHRONO.evenements.length, "événements"], ["#chronologie", CHRONO.lignes.length, "lignes du temps"]].forEach(([h, n, t]) => { const a = el("a", { class: "carte", href: h }, cartes); el("b", { text: n }, a); el("span", { text: t }, a); });
 
   el("h2", { text: "Points à trancher" }, p);
-  el("p", { class: "aide", text: "Coche un point quand tu l'as décidé ; note ta décision dans l'article concerné." }, p);
+  aideRepliable(p, "Coche un point quand tu l'as décidé ; note ta décision dans l'article concerné.");
   const ul = el("ul", { class: "questions" }, p);
   (ACCUEIL.questions || []).forEach((qq, i) => {
     const li = el("li", { class: qq.fait ? "fait" : "" }, ul);
@@ -1523,16 +1530,28 @@ function pageArticle(id, edition) {
   const a = ART[id]; const p = $("#page"); p.innerHTML = ""; p.scrollTop = 0;
   if (!a) { boutonSommaire(p); el("div", { class: "message", html: "<h2>Article introuvable</h2><p>Il a peut-être été renommé ou supprimé.</p>" }, p); return; }
   if (edition) return formulaireArticle(a);
+  p.style.setProperty("--cat", couleurCat(a.cat));
   const barre = el("div", { class: "barre" }, p);
   boutonSommaire(barre);
-  const et = el("span", { class: "etiquette" }, barre); el("i", { class: "pastille", style: `background:${couleurCat(a.cat)}` }, et); et.appendChild(document.createTextNode((CATS[a.cat] || {}).label || a.cat));
-  el("h1", { text: a.nom }, p);
-  if (a.trad) el("p", { class: "trad", text: a.trad }, p);
-  const actions = el("div", { class: "barre" }, p);
-  const bm = el("button", { class: "btn ecriture", text: "Modifier" }, actions); bm.onclick = () => pageArticle(id, true);
-  const bg = el("button", { class: "btn", text: "Voir dans le graphe" }, actions); bg.onclick = () => { allerGraphe(id); };
-  const bh = el("button", { class: "btn ecriture", text: "Historique" }, actions); bh.onclick = () => pageHistorique(id);
-  basculeLecteur(actions);
+  ficheSansImage = !!a.image;
+  const tete = el("div", { class: "art-tete" + (a.image ? " avec-image" : "") }, p);
+  if (a.image) {
+    const hb = el("button", { class: "art-hero", type: "button", "aria-label": "Agrandir l'image" }, tete);
+    el("img", { src: urlImage(a.image), alt: "", loading: "eager" }, hb);
+    hb.onclick = () => agrandir(a);
+  }
+  const titre = el("div", { class: "art-titre" }, tete);
+  const et = el("span", { class: "etiquette puce-cat" }, titre); el("i", { class: "pastille", style: `background:${couleurCat(a.cat)}` }, et); et.appendChild(document.createTextNode((CATS[a.cat] || {}).label || a.cat));
+  el("h1", { text: a.nom }, titre);
+  if (a.trad) el("p", { class: "trad", text: a.trad }, titre);
+  const actions = el("div", { class: "barre actions-art" }, p);
+  const bm = el("button", { class: "btn or ecriture", text: "Modifier" }, actions); bm.onclick = () => pageArticle(id, true);
+  const bg = el("button", { class: "btn secondaire", text: "Voir dans le graphe" }, actions); bg.onclick = () => { allerGraphe(id); };
+  const plus = el("details", { class: "menu-plus" }, actions);
+  el("summary", { class: "btn secondaire", "aria-label": "Plus d'actions", title: "Plus d'actions", text: "⋯" }, plus);
+  const mp = el("div", { class: "menu-plus-liste" }, plus);
+  const bh = el("button", { class: "btn ecriture", text: "Historique" }, mp); bh.onclick = () => pageHistorique(id);
+  basculeLecteur(mp);
   enrichirArticle(a, p);
   const grille = el("div", { class: "article-grille" }, p);
   const colonne = el("div", { class: "article-texte" }, grille);
@@ -1712,13 +1731,15 @@ function rendreValeur(dd, m, v) {
   else if (m.type === "long") dd.innerHTML = md(v);
   else dd.innerHTML = enLigne(String(v));
 }
+let ficheSansImage = false;
 function infobox(a, p) {
+  const img = a.image && !ficheSansImage;
   const ch = a.champs || {}, valDe = m => m.type === "secret" ? secretDe(a, m.id) : ch[m.id];
   const rempli = modeleDe(a.cat).filter(m => (m.type !== "secret" || voirSecrets()) && !valeurVide(valDe(m)));
   const autres = voirSecrets() ? Object.keys(ch).filter(k => !modeleDe(a.cat).some(m => m.id === k) && !valeurVide(ch[k])) : [];
-  if (!a.image && !rempli.length && !autres.length) return null;
+  if (!img && !rempli.length && !autres.length) return null;
   const box = el("div", { class: "infobox", role: "complementary", "aria-label": "Fiche" }, p);
-  if (a.image) {
+  if (img) {
     const b = el("button", { class: "image-art", type: "button", "aria-label": "Agrandir l'image" }, box);
     el("img", { src: urlImage(a.image), alt: a.nom, loading: "lazy" }, b);
     b.onclick = () => agrandir(a);
@@ -2127,7 +2148,7 @@ function construireGraphe() {
   pts.forEach(p => {
     const a = ART[p.id];
     const g = el("g", { class: "noeud", tabindex: "0", role: "button", "aria-label": a.nom, "data-id": p.id }, gN);
-    const r = 6 + Math.min(10, (deg[p.id] || 0) * 0.9);
+    const r = 8 + Math.min(12, (deg[p.id] || 0) * 1.1);
     el("circle", { r, fill: couleurCat(a.cat) }, g);
     el("text", { x: r + 4, y: 4, text: a.nom }, g);
     g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); choisirNoeud(p.id); } });
@@ -2689,7 +2710,7 @@ demarrer();
 (function () {
 const ONGLETS = [["apercu", "Aperçu"], ["presentation", "Présentation"], ["scenes", "Scènes"], ["pnj", "PNJ et monstres"], ["rencontres", "Rencontres"], ["quetes", "Quêtes"], ["boutiques", "Boutiques"], ["generateurs", "Générateurs"], ["ambiance", "Ambiance"], ["campagne", "Campagne"], ["pj", "Personnages"], ["inventaire", "Inventaire"], ["table", "▶ Table"], ["plateau", "Plateau"], ["des", "Dés"], ["journal", "Journal"]];
 const ONGLETS_CAMPAGNE = ["campagne", "pj", "inventaire", "table", "plateau", "journal"];
-const MODES = [["preparer", "✏️ Préparer", "avant la séance"], ["jouer", "▶ Jouer", "pendant la séance"], ["suivi", "📒 Suivi", "après la séance"]];
+const MODES = [["preparer", "Préparer", "avant la séance"], ["jouer", "Jouer", "pendant la séance"], ["suivi", "Suivi", "après la séance"]];
 const ONGLETS_MODE = { preparer: ["apercu", "scenes", "pnj", "rencontres", "quetes", "boutiques", "presentation", "generateurs"], jouer: ["table", "plateau", "ambiance"], suivi: ["campagne", "pj", "inventaire", "journal"] };
 const grandEcran = () => !ECRAN_CLASSIQUE;
 let MJ_ONGLET = "scene";
@@ -2947,7 +2968,7 @@ function afficher() {
   if (hs.length && !creation) {
     const m = modeDe(onglet);
     const mb = el("nav", { class: "modes-jdr", "aria-label": "Moment de la partie" }, racine);
-    MODES.forEach(([id, lab, aide]) => { const b = bouton(mb, "", () => allerMode(id), "mode-btn"); el("b", { text: lab }, b); el("small", { text: aide }, b); if (id === m) b.setAttribute("aria-current", "page"); });
+    MODES.forEach(([id, lab, aide]) => { const b = bouton(mb, "", () => allerMode(id), "mode-btn"); const bt = el("b", {}, b); el("span", { class: "ico ico-" + id, "aria-hidden": "true" }, bt); bt.appendChild(document.createTextNode(tr(lab))); el("small", { text: aide }, b); if (id === m) b.setAttribute("aria-current", "page"); });
     const so = el("nav", { class: "sous-onglets", "aria-label": "Sections" }, racine);
     ongletsMode(m).forEach(([id, lab]) => {
       const b = bouton(so, lab, () => aller(id), "");
@@ -3030,7 +3051,7 @@ async function supprimerCampagne() {
 // ---------- aperçu ----------
 function apercu(c) {
   const h = hist(); if (!h) return;
-  el("p", { class: "aide", text: "Repères : l'univers, c'est ton monde (wiki, carte). Une histoire, c'est une aventure dans ce monde. Une campagne, c'est un groupe de joueurs qui la vit, avec sa table, son plateau et son journal." }, c);
+  aideRepliable(c, "Repères : l'univers, c'est ton monde (wiki, carte). Une histoire, c'est une aventure dans ce monde. Une campagne, c'est un groupe de joueurs qui la vit, avec sa table, son plateau et son journal.");
   el("h1", { text: h.titre || "Sans titre" }, c);
   el("p", { class: "trad", text: [`Niveau ${h.niveau || 1}`, `${h.joueurs || 4} joueurs`, h.ton].filter(Boolean).join(" · ") }, c);
   if (peutEcrire) {
@@ -3280,7 +3301,7 @@ function liste(c, type) {
     edition = { type, id: null, data: type === "scene" ? { ordre: elementsDe("scene").length + 1 } : type === "pj" ? { niveau: h.niveau || 1 } : {} };
     afficher();
   }, "btn or ecriture");
-  el("p", { class: "aide", text: aide }, c);
+  aideRepliable(c, aide);
   const items = type === "pj" ? pjs() : elementsDe(type);
   if (!items.length) { el("p", { class: "aide", text: "Rien pour l'instant." }, c); return; }
   const g = el("div", { class: "fiches" }, c);
@@ -3591,7 +3612,7 @@ function vueTel(r) {
   if (!h || !k) {
     const m = el("div", { class: "message", html: "<h2>Pas encore de partie</h2><p>Le MJ n'a pas encore lancé la partie. Cette page se mettra à jour toute seule. En attendant, explore l'univers.</p>" }, corps);
     const r2 = el("div", { class: "barre", style: "justify-content:center" }, m);
-    [["#wiki", "📖 Wiki"], ["#carte", "🗺 Carte"], ["#chronologie", "⏳ Lignes du temps"]].forEach(([hh, t]) => el("a", { class: "btn", href: hh, text: t }, r2));
+    [["#wiki", "livre", "Wiki"], ["#carte", "carte", "Carte"], ["#chronologie", "temps", "Lignes du temps"]].forEach(([hh, ic, t]) => { const a2 = el("a", { class: "btn", href: hh }, r2); el("span", { class: "ico ico-" + ic, "aria-hidden": "true" }, a2); a2.appendChild(document.createTextNode(" " + tr(t))); });
     return;
   }
   const cs = (T.combattants || []).filter(c => !c.cache);
@@ -3661,8 +3682,8 @@ function vueTel(r) {
     el("p", { class: "aide", text: "Ces jets restent sur ton téléphone." }, corps);
   }
   const nav = el("nav", { class: "tel-nav", "aria-label": "Sections" }, r);
-  [["scene", "🖼", "Scène"], ["combat", "⚔", "Combat"], ["savoir", "📖", "Savoir"], ["univers", "🌍", "Univers"]].forEach(([id, ic, lab]) => {
-    const b = bouton(nav, "", () => { if (id === "univers") { location.hash = "#wiki"; return; } TEL_ONGLET = id; vueJoueurs(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { text: ic }, b); el("small", { text: lab }, b);
+  [["scene", "image", "Scène"], ["combat", "epee", "Combat"], ["savoir", "livre", "Savoir"], ["univers", "globe", "Univers"]].forEach(([id, ic, lab]) => {
+    const b = bouton(nav, "", () => { if (id === "univers") { location.hash = "#wiki"; return; } TEL_ONGLET = id; vueJoueurs(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { class: "ico ico-" + ic, "aria-hidden": "true" }, b); el("small", { text: lab }, b);
     if (id === o) b.setAttribute("aria-current", "page");
     if (id === "combat" && monTour && o !== "combat") b.classList.add("alerte");
   });
@@ -3793,7 +3814,7 @@ function ecranMJ(c) {
     ({ scene: mjScene, combat: mjCombat, outils: mjOutils })[MJ_ONGLET](col);
     const enCombat = (T.combattants || []).length;
     const nav = el("nav", { class: "tel-nav", "aria-label": "Écran du MJ" }, c);
-    [["scene", "🎬", "Scène"], ["combat", "⚔", enCombat ? "Combat · R" + (T.round || 1) : "Combat"], ["outils", "📡", "Joueurs et outils"]].forEach(([id, ic, lab]) => { const b = bouton(nav, "", () => { MJ_ONGLET = id; afficher(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { text: ic }, b); el("small", { text: lab }, b); if (id === MJ_ONGLET) b.setAttribute("aria-current", "page"); });
+    [["scene", "image", "Scène"], ["combat", "epee", enCombat ? "Combat · R" + (T.round || 1) : "Combat"], ["outils", "antenne", "Joueurs et outils"]].forEach(([id, ic, lab]) => { const b = bouton(nav, "", () => { MJ_ONGLET = id; afficher(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { class: "ico ico-" + ic, "aria-hidden": "true" }, b); el("small", { text: lab }, b); if (id === MJ_ONGLET) b.setAttribute("aria-current", "page"); });
     return;
   }
   const g = el("div", { class: "mj-grille" }, c);
