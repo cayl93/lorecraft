@@ -1389,27 +1389,30 @@ function enLigne(s) {
   });
   s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>").replace(/_([^_\n]+)_/g, "<em>$1</em>");
   // Renvois au livre de règles : « 📖 Livre p. 42 » devient un lien vers le PDF relié à l'univers.
-  s = s.replace(/📖\s*(?:Livre\s*)?p\.\s*(\d+)/g, '<a class="lien-livre" href="#" data-page="$1" title="Ouvrir le livre à la page $1">📖 Livre p. $1</a>');
+  s = s.replace(/📖\s*(PHB|MM|DMG|Livre)?\s*p\.\s*(\d+)/g, (m, l, n) => `<a class="lien-livre" href="#" data-livre="${l || "Livre"}" data-page="${n}" title="Ouvrir le livre à la page ${n}">📖 ${l || "Livre"} p. ${n}</a>`);
   return s;
 }
-// Livre de règles relié à l'univers (document regles/livre : { url, decalage }).
-const LIVRE = { u: null, doc: null };
+// Livres de règles : « Livre » = celui relié à l'univers (regles/livre), PHB / MM / DMG = livres de base (regles-dnd/livres).
+const LIVRE = { u: null, doc: null, base: undefined };
 function chargerLivre() {
-  if (LIVRE.u === uid || !db) return Promise.resolve(LIVRE.doc);
-  LIVRE.u = uid; LIVRE.doc = null;
-  return db.doc(CH("regles/livre")).get().then(d => { LIVRE.doc = d.exists ? d.data() : null; return LIVRE.doc; }).catch(() => null);
+  const attentes = [];
+  if (LIVRE.u !== uid && db) { LIVRE.u = uid; LIVRE.doc = null; attentes.push(db.doc(CH("regles/livre")).get().then(d => { LIVRE.doc = d.exists ? d.data() : null; }).catch(() => {})); }
+  if (LIVRE.base === undefined && db) { LIVRE.base = null; attentes.push(db.doc("regles-dnd/livres").get().then(d => { LIVRE.base = d.exists ? d.data() : null; }).catch(() => {})); }
+  return Promise.all(attentes);
+}
+function urlLivre(livre, page) {
+  const doc = livre === "Livre" ? LIVRE.doc : (LIVRE.base || {})[livre];
+  if (!doc || !doc.url) return null;
+  return doc.url + "#page=" + (page + (+doc.decalage || 0));
 }
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest("a.lien-livre"); if (!a) return;
   e.preventDefault();
-  const page = +a.dataset.page || 1;
-  const ouvrir = doc => {
-    if (!doc || !doc.url) { etat("Aucun livre n'est relié à cet univers.", true); return null; }
-    return doc.url + "#page=" + (page + (+doc.decalage || 0));
-  };
-  if (LIVRE.u === uid) { const u = ouvrir(LIVRE.doc); if (u) window.open(u, "_blank", "noopener"); return; }
+  const page = +a.dataset.page || 1, livre = a.dataset.livre || "Livre";
+  const pret = LIVRE.u === uid && LIVRE.base !== undefined;
+  if (pret) { const u = urlLivre(livre, page); if (u) window.open(u, "_blank", "noopener"); else etat("Ce livre n'est pas relié à l'application.", true); return; }
   const w = window.open("", "_blank");
-  chargerLivre().then(doc => { const u = ouvrir(doc); if (u && w) w.location.href = u; else if (w) w.close(); });
+  chargerLivre().then(() => { const u = urlLivre(livre, page); if (u && w) w.location.href = u; else { if (w) w.close(); etat("Ce livre n'est pas relié à l'application.", true); } });
 });
 function md(texte) {
   const blocs = (texte || "").replace(/\r/g, "").split(/\n\s*\n/);
@@ -2730,10 +2733,10 @@ demarrer();
 <script>
 // ---------- JEU DE RÔLE (D&D 5e) ----------
 (function () {
-const ONGLETS = [["apercu", "Aperçu"], ["presentation", "Présentation"], ["scenes", "Scènes"], ["pnj", "PNJ et monstres"], ["rencontres", "Rencontres"], ["sorts", "Sorts"], ["quetes", "Quêtes"], ["boutiques", "Boutiques"], ["generateurs", "Générateurs"], ["ambiance", "Ambiance"], ["campagne", "Campagne"], ["pj", "Personnages"], ["inventaire", "Inventaire"], ["table", "▶ Table"], ["plateau", "Plateau"], ["des", "Dés"], ["journal", "Journal"]];
+const ONGLETS = [["apercu", "Aperçu"], ["presentation", "Présentation"], ["scenes", "Scènes"], ["pnj", "PNJ et monstres"], ["rencontres", "Rencontres"], ["sorts", "Sorts"], ["regles", "Règles"], ["quetes", "Quêtes"], ["boutiques", "Boutiques"], ["generateurs", "Générateurs"], ["ambiance", "Ambiance"], ["campagne", "Campagne"], ["pj", "Personnages"], ["inventaire", "Inventaire"], ["table", "▶ Table"], ["plateau", "Plateau"], ["des", "Dés"], ["journal", "Journal"]];
 const ONGLETS_CAMPAGNE = ["campagne", "pj", "inventaire", "table", "plateau", "journal"];
 const MODES = [["preparer", "Préparer", "avant la séance"], ["jouer", "Jouer", "pendant la séance"], ["suivi", "Suivi", "après la séance"]];
-const ONGLETS_MODE = { preparer: ["apercu", "scenes", "pnj", "rencontres", "sorts", "quetes", "boutiques", "presentation", "generateurs"], jouer: ["table", "plateau", "ambiance"], suivi: ["campagne", "pj", "inventaire", "journal"] };
+const ONGLETS_MODE = { preparer: ["apercu", "scenes", "pnj", "rencontres", "sorts", "regles", "quetes", "boutiques", "presentation", "generateurs"], jouer: ["table", "plateau", "ambiance"], suivi: ["campagne", "pj", "inventaire", "journal"] };
 const grandEcran = () => !ECRAN_CLASSIQUE;
 let MJ_ONGLET = "scene";
 const modeDe = o => Object.keys(ONGLETS_MODE).find(m => ONGLETS_MODE[m].includes(o)) || "preparer";
@@ -3073,6 +3076,7 @@ function afficher() {
   else if (onglet === "boutiques") liste(c, "boutique");
   else if (onglet === "generateurs") generateurs(c);
   else if (onglet === "sorts") { if (window.LC_SRD) LC_SRD.pageSorts(c); }
+  else if (onglet === "regles") { if (window.LC_SRD) LC_SRD.pageRegles(c); }
   else if (onglet === "inventaire") inventaire(c);
   else if (onglet === "plateau") plateau(c);
   else if (onglet === "ambiance") ambiance(c);
@@ -3328,7 +3332,7 @@ function formulaire(c) {
     }
     const og2 = best.length ? el("optgroup", { label: "Modèles de base (SRD)" }, s) : s;
     MODELES.forEach((m, i) => { const o = el("option", { value: i, text: `${m.nom} (FP ${m.fp})` }, og2); if (d._modele === i) o.selected = true; });
-    if (window.LC_SRD) LC_SRD.champMonstres(c, m => { const { id: _i, source, ...rest } = m; edition.data = { ...rest, role: "Source : SRD 5.2 (CC-BY-4.0). Textes des capacités en anglais.", _modele: "srd:" + m.id }; afficher(); });
+    if (window.LC_SRD) LC_SRD.champMonstres(c, m => { const { id: _i, source, ...rest } = m; edition.data = { ...rest, role: m.prive ? [m.role, m.source].filter(Boolean).join("\n\n") : "Source : SRD 5.2 (CC-BY-4.0). Textes des capacités en anglais.", _modele: "srd:" + m.id }; delete edition.data.prive; delete edition.data.trad; afficher(); });
     s.onchange = () => {
       if (s.value === "") edition.data = {};
       else if (s.value.startsWith("b:")) { const m = best.find(x => "b:" + x.id === s.value) || {}; const { id: _i, source, ...rest } = m; edition.data = { ...rest, role: [rest.role, source].filter(Boolean).join("\n\n"), _modele: s.value }; }

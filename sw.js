@@ -1,5 +1,5 @@
 // Service worker de Lorecraft : l'app s'ouvre même hors ligne (les données restent en ligne).
-const CACHE = "lorecraft-v7";
+const CACHE = "lorecraft-v8";
 const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "lorecraft-ergo.js", "lorecraft-ergo.css", "lorecraft-srd.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
