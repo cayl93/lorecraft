@@ -62,6 +62,19 @@ const OUTIL = {
           required: ["nature", "resume"]
         }
       },
+      recit_joueurs: { type: "string", description: "Récap de la séance destiné aux joueurs (« Précédemment… »), 80 à 200 mots, markdown léger, au passé, ton de l'histoire. Seulement ce que tout le groupe présent a vécu : aucun secret connu d'un seul personnage, aucune note ni intention du MJ, pas de méta, de jets ni de blagues." },
+      vocabulaire_propose: {
+        type: "array",
+        description: "Noms propres connus (personnages, PNJ, lieux, termes du wiki ou du vocabulaire) que la reconnaissance vocale a clairement mal transcrits, pour que le MJ les ajoute au vocabulaire de la campagne. Seulement les cas sûrs, sans doublon avec le vocabulaire déjà fourni.",
+        items: {
+          type: "object",
+          properties: {
+            terme: { type: "string", description: "Le nom correct, tel qu'écrit dans les listes fournies." },
+            entendu: { type: "array", items: { type: "string" }, description: "Les formes mal transcrites trouvées dans la transcription, telles quelles." }
+          },
+          required: ["terme", "entendu"]
+        }
+      },
       alertes: {
         type: "array",
         description: "Écarts possibles entre ce qui a été dit et ce qui a été saisi dans l'app (jets, dégâts appliqués, PV, inventaire, quêtes).",
@@ -81,6 +94,24 @@ const OUTIL = {
     required: ["resume", "journal", "propositions", "lore", "hors_jeu", "alertes"]
   }
 };
+
+// Vocabulaire de la campagne : une ligne par terme, « Terme = forme entendue, autre forme # note ».
+type Vocab = { terme: string; variantes: string[]; note: string };
+function lireVocabulaire(texte: unknown): Vocab[] {
+  return String(texte || "").split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("//")).slice(0, 500).map(l => {
+    const [avant, ...n] = l.split("#"); const [terme, reste] = avant.split("=");
+    return { terme: (terme || "").trim(), variantes: (reste || "").split(",").map(v => v.trim()).filter(Boolean), note: n.join("#").trim() };
+  }).filter(v => v.terme);
+}
+const echapper = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function corriger(texte: string, vocab: Vocab[]): string {
+  let t = String(texte || "");
+  for (const v of vocab) for (const f of v.variantes) {
+    if (f.length < 2) continue;
+    t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${echapper(f)}(?![\\p{L}\\p{N}])`, "giu"), v.terme);
+  }
+  return t;
+}
 
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -103,15 +134,17 @@ Deno.serve(async req => {
     const campagne = seance.replace(/\/seances\/[^/]+$/, "");
     const histoire = campagne.replace(/\/campagnes\/[^/]+$/, "");
     const prefixe = campagne.startsWith("univers/") ? campagne.split("/").slice(0, 2).join("/") + "/" : "";
-    const [camp, hist, table, jets, inv, pjs, elements, renom] = await Promise.all([
+    const [camp, hist, table, jets, inv, pjs, elements, renom, articles] = await Promise.all([
       lire(campagne), lire(histoire), lire(campagne + "/etat/table"), lire(campagne + "/etat/jets"), lire(campagne + "/etat/inventaire"),
-      lireCol(campagne + "/pj"), lireCol(histoire + "/elements"), lire(prefixe + "regles/renommee")
+      lireCol(campagne + "/pj"), lireCol(histoire + "/elements"), lire(prefixe + "regles/renommee"), lireCol(prefixe + "articles")
     ]);
+    const vocabulaire = lireVocabulaire(camp?.vocabulaire);
+    const nomsWiki = [...new Set(articles.filter((a: any) => !String(a.id).startsWith("regle-")).map((a: any) => a.nom).filter(Boolean))].slice(0, 800);
     const memoires = new Map((await lireCol(campagne + "/memoires")).map((m: any) => [m.id, m]));
     const debut = S.debut || 0, fin = S.fin || Date.now();
     const dansSeance = (t: number) => t >= debut - 60000 && t <= fin + 60000;
     const heure = (t: number) => new Date(t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
-    const transcription = (S.segments || []).map((s: any) => `[${heure(s.t)}] ${s.texte}`).join("\n").slice(-400000);
+    const transcription = (S.segments || []).map((s: any) => `[${heure(s.t)}] ${corriger(s.texte, vocabulaire)}`).join("\n").slice(-400000);
     const nomsPj = new Map(pjs.map((p: any) => [p.id, p.nom]));
     const joueursTable = TJ ? (TJ.joueurs || []).map((j: any) => ({ joueur: j.joueur || "(nom inconnu)", personnage: j.personnage || nomsPj.get(j.pjId) || "?", pjId: j.pjId || null })) : null;
     const tableDeJeu = TJ ? {
@@ -135,6 +168,8 @@ Deno.serve(async req => {
       quetes: elements.filter((e: any) => e.type === "quete").map((e: any) => ({ id: e.id, nom: e.titre || e.nom, etat: e.etat || "ouverte" })),
       pnj: elements.filter((e: any) => e.type === "pnj").map((e: any) => ({ id: e.id, nom: e.nom || e.titre, alias: e.alias || undefined })).slice(0, 400),
       scenes: elements.filter((e: any) => e.type === "scene").map((e: any) => ({ id: e.id, titre: e.titre })).slice(0, 100),
+      vocabulaire_de_la_campagne: vocabulaire.map(v => ({ terme: v.terme, souvent_entendu_comme: v.variantes.length ? v.variantes : undefined, note: v.note || undefined })),
+      noms_du_wiki: nomsWiki,
       factions_renommee: renom && renom.factions ? renom.factions.map((f: any) => ({ id: f.id, nom: f.nom })) : []
     };
     const consigne = `Tu aides le maître du jeu (MJ) d'une partie de D&D à faire le bilan d'une séance.
@@ -146,6 +181,10 @@ QUI PARLE, ET COMMENT LE DÉDUIRE
 - Tous les PNJ (ceux de la liste "pnj", ceux de "pnj_improvises_ou_absents_de_l_app" et tout autre personnage non joueur) sont joués par le MJ. Toute réplique d'un PNJ, toute description du monde, du décor, des conséquences et des règles appliquées vient du MJ.
 - Sers-toi des noms des personnages joueurs et des PNJ pour reconnaître qui parle : réplique au "je" d'un personnage, interpellation par un nom, voix d'un PNJ. Les noms mal transcrits ressemblent souvent phonétiquement aux vrais noms : rapproche-les de la liste plutôt que d'inventer un nouveau personnage.
 - Une personne présente qui ne joue pas n'a aucune influence sur la partie.
+
+NOMS PROPRES
+- "vocabulaire_de_la_campagne" donne l'orthographe exacte des noms de l'univers, avec les formes sous lesquelles la reconnaissance vocale les entend souvent ; ces formes ont déjà été remplacées dans la transcription. "noms_du_wiki" liste les autres noms de l'univers. Écris toujours ces noms avec l'orthographe fournie.
+- Si tu repères d'autres déformations évidentes d'un nom connu, rapproche-les du bon nom et signale-les dans "vocabulaire_propose".
 
 ISOLER LA PARTIE DU RESTE
 La table parle aussi d'autre chose que de la partie. Avant toute analyse, découpe mentalement la transcription en passages :
@@ -171,6 +210,8 @@ TA TÂCHE
 3. Proposer des mises à jour de la campagne (journal, quêtes, inventaire, pièces, renommée, notes, mémoire des personnages et des joueurs), uniquement si un passage "jeu" les justifie, avec un extrait comme preuve. Utilise les identifiants fournis (queteId, pjId, factionId). N'invente rien.
 4. Signaler les écarts entre ce qui a été dit et ce qui a été saisi : un jet annoncé à voix haute différent du total envoyé, des dégâts annoncés différents de ceux appliqués, des PV qui ne correspondent pas, un objet ou de l'argent obtenu mais pas noté, une quête résolue mais pas mise à jour. Ne crée pas d'alerte à partir d'une blague ou d'un passage hors sujet. Sois prudent : la reconnaissance vocale se trompe souvent sur les nombres ; mets "info" quand c'est incertain.
 5. Lister les passages écartés dans "hors_jeu", pour que le MJ puisse vérifier le découpage.
+6. Écrire "recit_joueurs", le récap que le MJ pourra publier pour ses joueurs : seulement ce que tout le groupe a vécu, sans aucun secret.
+7. Proposer dans "vocabulaire_propose" les noms propres mal transcrits.
 Le MJ jugera de tout. Réponds en français québécois neutre, avec l'outil rapport_seance.`;
     const corps = {
       model: MODELE, max_tokens: 12000,
@@ -183,7 +224,7 @@ Le MJ jugera de tout. Réponds en français québécois neutre, avec l'outil rap
     if (!r.ok) return json({ erreur: "api", message: rep?.error?.message || "Erreur de l'API Claude." }, 502);
     const bloc = (rep.content || []).find((c: any) => c.type === "tool_use");
     if (!bloc) return json({ erreur: "api", message: "Réponse inattendue de l'API Claude." }, 502);
-    const analyse = { ...bloc.input, propositions: (bloc.input.propositions || []).map((p: any, i: number) => ({ id: "p" + i, ...p })), alertes: (bloc.input.alertes || []).map((a: any, i: number) => ({ id: "a" + i, ...a })), lore: (bloc.input.lore || []).map((l: any, i: number) => ({ id: "l" + i, ...l })), hors_jeu: bloc.input.hors_jeu || [], modele: MODELE, quand: Date.now(), jetons: rep.usage || null };
+    const analyse = { ...bloc.input, propositions: (bloc.input.propositions || []).map((p: any, i: number) => ({ id: "p" + i, ...p })), alertes: (bloc.input.alertes || []).map((a: any, i: number) => ({ id: "a" + i, ...a })), lore: (bloc.input.lore || []).map((l: any, i: number) => ({ id: "l" + i, ...l })), hors_jeu: bloc.input.hors_jeu || [], vocabulaire_propose: bloc.input.vocabulaire_propose || [], modele: MODELE, quand: Date.now(), jetons: rep.usage || null };
     await admin.from("docs").upsert({ path: seance, parent: campagne + "/seances", id: seance.split("/").pop(), data: { ...S, statut: "analysee", analyse }, updated_at: new Date().toISOString() });
     return json({ ok: true, analyse });
   } catch (e) {

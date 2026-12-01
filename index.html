@@ -3128,6 +3128,12 @@ function ctxSeance(k) {
     pnj: () => elementsDe("pnj").map(p => ({ id: p.id, nom: nomEl(p) })),
     table: () => ({ mj: k.mj || "", prepa: k.prepaSeance || null }),
     memoriserPrepa: async prepa => { const kk = camp(); kk.prepaSeance = prepa; await db.doc(chemin).set({ prepaSeance: prepa }, { merge: true }); },
+    vocabulaire: () => (camp() || {}).vocabulaire || "",
+    memoriserVocabulaire: async texte => { const kk = camp(); kk.vocabulaire = texte; await db.doc(chemin).set({ vocabulaire: texte }, { merge: true }); },
+    nomsConnus: () => [...new Set([...Object.values(PJ).map(p => p.nom), ...elementsDe("pnj").map(nomEl), ...elementsDe("scene").map(x => x.lieu), ...elementsDe("quete").map(nomEl)].filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")),
+    recits: true,
+    imagesScenes: () => elementsDe("scene").filter(x => x.image).map(x => ({ titre: `${x.ordre ?? "·"}. ${x.titre}`, image: x.image })),
+    afficherTele: async (titre, texte, image) => ecrireT({ ...T, affiche: { titre: titre || "Précédemment…", texte: texte || "", image: image || "" } }),
     appliquer: {
       journal: async textes => ecrireT({ ...T, journal: [...(T.journal || []), ...textes.map((texte, i) => ({ t: Date.now() + i, texte }))] }),
       note: async texte => { const kk = camp(); const notes = (kk.notes ? kk.notes + "\n\n" : "") + texte; kk.notes = notes; await db.doc(chemin).set({ notes }, { merge: true }); },

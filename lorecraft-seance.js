@@ -10,6 +10,56 @@
   const duree = ms => { const s = Math.floor(ms / 1000); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(x => String(x).padStart(2, "0")).join(":"); };
   const db = () => window.claude.use("db");
 
+  // ---------- vocabulaire de la campagne ----------
+  // Une ligne par terme : « Terme = forme entendue, autre forme # note ». Même format que la fonction analyser-seance.
+  function lireVocab(texte) {
+    return String(texte || "").split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("//")).map(l => {
+      const [avant, ...n] = l.split("#"); const [terme, reste] = avant.split("=");
+      return { terme: (terme || "").trim(), variantes: (reste || "").split(",").map(v => v.trim()).filter(Boolean), note: n.join("#").trim() };
+    }).filter(v => v.terme);
+  }
+  const echap = t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function corriger(texte, vocab) {
+    let t = String(texte || "");
+    for (const v of vocab) for (const f of v.variantes) { if (f.length >= 2) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${echap(f)}(?![\\p{L}\\p{N}])`, "giu"), v.terme); }
+    return t;
+  }
+  function ecrireVocab(vocab) { return vocab.map(v => v.terme + (v.variantes.length ? " = " + v.variantes.join(", ") : "") + (v.note ? " # " + v.note : "")).join("\n"); }
+  // Ajoute des formes entendues à des termes (nouveaux ou existants) sans doublon.
+  function fusionnerVocab(texte, ajouts) {
+    const vocab = lireVocab(texte);
+    ajouts.forEach(a => {
+      const terme = String(a.terme || "").trim(); if (!terme) return;
+      let v = vocab.find(x => x.terme.toLowerCase() === terme.toLowerCase());
+      if (!v) { v = { terme, variantes: [], note: "" }; vocab.push(v); }
+      (a.entendu || []).map(f => String(f).trim()).filter(f => f && f.toLowerCase() !== terme.toLowerCase() && !v.variantes.some(x => x.toLowerCase() === f.toLowerCase())).forEach(f => v.variantes.push(f));
+    });
+    return ecrireVocab(vocab);
+  }
+  function sectionVocab(parent, ctx) {
+    if (!ctx.vocabulaire) return;
+    const texte = ctx.vocabulaire();
+    const n = lireVocab(texte).length;
+    const d = e("details", { class: "seance-vocab" }, parent);
+    e("summary", { text: `📖 Vocabulaire de la campagne (${n} terme${n > 1 ? "s" : ""})` }, d);
+    e("p", { class: "aide", text: "La dictée écorche les noms inventés. Écris un terme par ligne avec les formes sous lesquelles elle l'entend : elles sont corrigées dans la transcription, et Claude reçoit l'orthographe exacte. Les noms du wiki, des personnages et des PNJ lui sont déjà transmis." }, d);
+    const ta = e("textarea", { rows: 6, class: "seance-vocab-texte", "aria-label": "Vocabulaire de la campagne", placeholder: "Sha-dra'at = chadrat, shadra\nAhn'kahet = ankahet, an kahette # cité nérubienne" }, d);
+    ta.value = texte;
+    const b = e("div", { class: "barre" }, d);
+    const msg = e("span", { class: "aide" }, b);
+    btn(b, "Enregistrer le vocabulaire", async () => {
+      try { await ctx.memoriserVocabulaire(ta.value.trim()); const k = lireVocab(ta.value).length; msg.textContent = "Enregistré ✓"; d.querySelector("summary").textContent = `📖 Vocabulaire de la campagne (${k} terme${k > 1 ? "s" : ""})`; }
+      catch (x) { msg.textContent = "Enregistrement impossible."; }
+    }, "btn or");
+    if (ctx.nomsConnus) btn(b, "+ Ajouter les noms de la campagne", () => {
+      const deja = new Set(lireVocab(ta.value).map(v => v.terme.toLowerCase()));
+      const nv = ctx.nomsConnus().filter(x => x && !deja.has(x.toLowerCase()));
+      if (!nv.length) { msg.textContent = "Tous les noms sont déjà dans la liste."; return; }
+      ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + nv.join(" = \n") + " = ";
+      msg.textContent = `${nv.length} nom${nv.length > 1 ? "s" : ""} ajouté${nv.length > 1 ? "s" : ""} : complète les formes entendues après « = », puis enregistre.`;
+    }, "btn");
+  }
+
   // ---------- enregistrement ----------
   async function demarrer(campagne, nom) {
     if (!Reco) { alert("Ton navigateur ne permet pas la dictée. Utilise Chrome, Edge ou Safari."); return; }
@@ -79,6 +129,7 @@
     const r = e("div", { class: "barre" }, s);
     if (REC.actif && REC.chemin && REC.chemin.startsWith(ctx.campagne + "/")) e("span", { class: "badge", text: "● Enregistrement en cours" }, r);
     else if (Reco) btn(r, "🎙 Démarrer l'enregistrement de la séance", () => { demarrer(ctx.campagne, ctx.nom); ctx.rafraichir(); }, "btn or");
+    sectionVocab(s, ctx);
     const l = e("div", { class: "seances-liste" }, s);
     l.textContent = "Chargement…";
     const sn = await (await db()).collection(ctx.campagne + "/seances").get();
@@ -96,7 +147,7 @@
         btn(a, x.analyse ? "Réanalyser" : "Analyser avec Claude", () => preparer(x, ctx), x.analyse ? "btn" : "btn or");
       }
       const d = e("details", { class: "seance-transcription" }, f); e("summary", { text: "Transcription" }, d);
-      d.addEventListener("toggle", () => { if (d.open && d.children.length === 1) e("div", { class: "corps", text: (x.segments || []).map(s => `[${new Date(s.t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}] ${s.texte}`).join("\n") || "(vide)" }, d); });
+      d.addEventListener("toggle", () => { if (d.open && d.children.length === 1) { const vc = lireVocab(ctx.vocabulaire ? ctx.vocabulaire() : ""); e("div", { class: "corps", text: (x.segments || []).map(s => `[${new Date(s.t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}] ${corriger(s.texte, vc)}`).join("\n") || "(vide)" }, d); } });
       const sup = btn(a, "Supprimer", async () => { if (sup.dataset.c !== "1") { sup.dataset.c = "1"; sup.textContent = "Confirmer"; return; } await (await db()).doc(x.chemin).delete(); ctx.rafraichir(); }, "btn mini");
     });
   }
@@ -214,6 +265,7 @@
     e("div", { class: "corps", html: md(A.resume || "") }, box);
     const lr = e("label", { class: "perso-comp" }, box); const ir = e("input", { type: "checkbox" }, lr); ir.checked = !fait.has("resume"); ir.disabled = fait.has("resume"); e("span", { text: fait.has("resume") ? "Résumé déjà ajouté aux notes" : "Ajouter le résumé aux notes de campagne" }, lr);
     choix.resume = ir;
+    if (ctx.recits) blocRecit(box, x, A, ctx);
     // Histoire et lore
     const lo = A.lore || [];
     if (lo.length) {
@@ -248,6 +300,23 @@
       if (p.extrait) e("q", { text: p.extrait }, d);
       choix[p.id] = c;
     });
+    // Vocabulaire repéré par Claude
+    if (ctx.vocabulaire) {
+      const deja = lireVocab(ctx.vocabulaire());
+      const connu = (t, f) => deja.some(v => v.terme.toLowerCase() === t.toLowerCase() && v.variantes.some(y => y.toLowerCase() === f.toLowerCase()));
+      const vp = (A.vocabulaire_propose || []).map(v => ({ terme: v.terme, entendu: (v.entendu || []).filter(f => f && !connu(v.terme, f)) })).filter(v => v.terme && v.entendu.length);
+      if (vp.length) {
+        e("h3", { text: `📖 Noms mal entendus (${vp.length})` }, box);
+        e("p", { class: "aide", text: "Coche ceux à ajouter au vocabulaire de la campagne : la dictée les corrigera aux prochaines séances." }, box);
+        const cases = vp.map(v => { const l = e("label", { class: "perso-comp" }, box); const c = e("input", { type: "checkbox" }, l); c.checked = true; e("span", { text: `${v.terme} ← « ${v.entendu.join(" », « ")} »` }, l); return [c, v]; });
+        const bv = e("div", { class: "barre" }, box); const mv = e("span", { class: "aide" }, bv);
+        btn(bv, "Ajouter au vocabulaire", async () => {
+          const choisis = cases.filter(([c]) => c.checked).map(([, v]) => v); if (!choisis.length) return;
+          try { await ctx.memoriserVocabulaire(fusionnerVocab(ctx.vocabulaire(), choisis)); mv.textContent = `${choisis.length} ajouté${choisis.length > 1 ? "s" : ""} au vocabulaire ✓`; cases.forEach(([c]) => { c.disabled = true; }); }
+          catch (er) { mv.textContent = "Enregistrement impossible."; }
+        }, "btn");
+      }
+    }
     // Passages écartés
     const hj = A.hors_jeu || [];
     if (hj.length) {
@@ -276,6 +345,55 @@
     btn(bas, "Fermer", () => fond.remove(), "btn");
     async function enregistrer() { A.appliques = [...fait]; A.vus = [...vus]; try { await (await db()).doc(x.chemin).set({ analyse: A }, { merge: true }); } catch (er) {} }
   }
+  // ---------- récap pour les joueurs ----------
+  // Publié dans <campagne>/recits/<id de la séance> : hors de la zone privée, donc lisible dans l'espace joueur.
+  function blocRecit(box, x, A, ctx) {
+    const id = x.chemin.split("/").pop(), chemin = ctx.campagne + "/recits/" + id;
+    const date = new Date(x.debut).toLocaleDateString("fr-CA", { dateStyle: "long" });
+    const zone = e("div", { class: "seance-recit" }, box);
+    e("h3", { text: "📜 Récap pour les joueurs" }, zone);
+    const statut = e("p", { class: "aide", text: "Relis et ajuste avant de publier : tes joueurs le verront dans leur espace joueur. Retire tout ce que leurs personnages ne doivent pas savoir." }, zone);
+    const lt = e("label", { class: "champ" }, zone); e("span", { text: "Titre" }, lt);
+    const ti = e("input", { type: "text", value: "Séance du " + date }, lt);
+    const lx = e("label", { class: "champ" }, zone); e("span", { text: "Texte" }, lx);
+    const tx = e("textarea", { rows: 8 }, lx);
+    tx.value = A.recit_joueurs || A.resume || "";
+    if (!A.recit_joueurs) e("p", { class: "aide", text: "Cette analyse date d'avant le récap automatique : le texte part du résumé du MJ. « Réanalyser » produit un récap écrit pour les joueurs." }, zone);
+    const imgs = ctx.imagesScenes ? ctx.imagesScenes() : [];
+    let sel = null, apercu = null;
+    if (imgs.length) {
+      const li = e("label", { class: "champ" }, zone); e("span", { text: "Image (facultatif)" }, li);
+      sel = e("select", {}, li); e("option", { value: "", text: "Aucune" }, sel);
+      imgs.forEach(m => e("option", { value: m.image, text: m.titre }, sel));
+      apercu = e("img", { class: "seance-recit-img", alt: "", hidden: true }, zone);
+      sel.onchange = () => { apercu.hidden = !sel.value; if (sel.value) apercu.src = LORECRAFT.blobUrl(sel.value); };
+    }
+    const b = e("div", { class: "barre" }, zone);
+    const msg = e("span", { class: "aide" }, b);
+    const pub = btn(b, "Publier pour les joueurs", async () => {
+      const d = { titre: ti.value.trim() || "Séance du " + date, texte: tx.value.trim(), image: sel ? sel.value : "", date: x.debut, seance: id, publie: Date.now() };
+      if (!d.texte) { msg.textContent = "Le texte est vide."; return; }
+      try { await (await db()).doc(chemin).set(d); msg.textContent = "Publié ✓ Tes joueurs le voient dans leur espace."; pub.textContent = "Mettre à jour le récap"; ret.hidden = false; statut.textContent = "Publié le " + new Date(d.publie).toLocaleString("fr-CA", { dateStyle: "medium", timeStyle: "short" }) + ". Tu peux le modifier et le republier."; }
+      catch (er) { msg.textContent = "Publication impossible."; }
+    }, "btn or");
+    const ret = btn(b, "Retirer", async () => {
+      if (ret.dataset.c !== "1") { ret.dataset.c = "1"; ret.textContent = "Confirmer le retrait"; return; }
+      try { await (await db()).doc(chemin).delete(); ret.hidden = true; ret.dataset.c = ""; ret.textContent = "Retirer"; pub.textContent = "Publier pour les joueurs"; msg.textContent = "Récap retiré."; } catch (er) { msg.textContent = "Retrait impossible."; }
+    }, "btn mini");
+    ret.hidden = true;
+    if (ctx.afficherTele) btn(b, "📺 Montrer sur la télé", async () => { await ctx.afficherTele(ti.value.trim(), tx.value.trim(), sel ? sel.value : ""); msg.textContent = "Affiché sur la vue joueurs ✓"; }, "btn");
+    // Récap déjà publié : on reprend sa version.
+    (async () => {
+      try {
+        const sn = await (await db()).doc(chemin).get(); if (!sn.exists) return;
+        const r = sn.data(); ti.value = r.titre || ti.value; tx.value = r.texte || tx.value;
+        if (sel && r.image) { sel.value = r.image; sel.onchange(); }
+        pub.textContent = "Mettre à jour le récap"; ret.hidden = false;
+        statut.textContent = "Publié le " + new Date(r.publie).toLocaleString("fr-CA", { dateStyle: "medium", timeStyle: "short" }) + ". Tu peux le modifier et le republier.";
+      } catch (er) {}
+    })();
+  }
+
   function verifierProp(p, ctx) {
     const d = p.details || {};
     if (p.type === "quete") return !!ctx.quetes().find(q => q.id === d.queteId) && ["ouverte", "cours", "resolue", "abandon"].includes(d.etat);
@@ -302,5 +420,5 @@
     }
   }
 
-  window.LC_SEANCE = { section, demarrer, arreter, etat: () => ({ ...REC }) };
+  window.LC_SEANCE = { section, demarrer, arreter, etat: () => ({ ...REC }), lireVocab, corriger };
 })();

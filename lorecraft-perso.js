@@ -325,6 +325,7 @@
     const db = await window.claude.use("db");
     const sn = await db.collection(D.info.campagne + "/pj").get();
     ETAT.mes = sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.joueurId === D.info.id);
+    try { const rc = await db.collection(D.info.campagne + "/recits").get(); ETAT.recits = rc.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date || 0) - (a.date || 0)); } catch (x) { ETAT.recits = []; }
   }
   function rendre() {
     RACINE.innerHTML = ""; window.scrollTo(0, 0);
@@ -355,6 +356,19 @@
     });
     bouton(c, "+ Créer un personnage", () => nouveau(), "btn or perso-gros");
     e("p", { class: "aide", text: "Ton personnage apparaît tout de suite dans la campagne du MJ, prêt pour la table de jeu." }, c);
+    const rc = ETAT.recits || [];
+    if (rc.length) {
+      e("h2", { text: "📜 Récits des séances" }, c);
+      const l2 = e("div", { class: "perso-recits" }, c);
+      rc.forEach((r, i) => {
+        const d = e("details", { class: "perso-recit" }, l2); d.open = i === 0;
+        const sm = e("summary", {}, d); e("b", { text: r.titre || "Séance" }, sm);
+        const dt = r.date ? new Date(r.date).toLocaleDateString("fr-CA", { dateStyle: "long" }) : "";
+        if (dt && !(r.titre || "").includes(dt)) e("small", { text: " · " + dt }, sm);
+        if (r.image) e("img", { src: LORECRAFT.blobUrl(r.image), alt: "", loading: "lazy" }, d);
+        e("div", { class: "corps", html: md(r.texte || "") }, d);
+      });
+    }
   }
   function nouveau() {
     const i = D.info;
