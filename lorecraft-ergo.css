@@ -478,3 +478,48 @@ body.mode-tel .lc-rec { bottom: calc(80px + env(safe-area-inset-bottom)); }
 .perso-recit { border: 1px solid var(--trait); border-radius: 12px; padding: 10px 14px; background: var(--voile); }
 .perso-recit summary { cursor: pointer; list-style-position: inside; }
 .perso-recit img { display: block; width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; margin: 10px 0 4px; }
+
+/* Salle des cartes : brouillard de guerre à trois niveaux, unités et déplacements */
+html.salle-ouverte { overflow: hidden; }
+.salle-ed { position: fixed; inset: 0; z-index: 60; background: var(--fond, #0b0d1a); display: flex; flex-direction: column; }
+.salle-haut, .salle-outils { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--trait); }
+.salle-titre { margin-right: auto; font-size: 17px; }
+.salle-statut { font-size: 13px; }
+.salle-plus summary { cursor: pointer; font-size: 14px; padding: 4px 8px; }
+.salle-plus[open] { flex-basis: 100%; }
+.salle-aide { padding: 6px 12px; font-size: 13px; border-top: 1px solid var(--trait); }
+.salle-zone { position: relative; flex: 1; min-height: 0; display: flex; }
+.salle-zone-joueur { height: min(72vh, 720px); border: 1px solid var(--trait); border-radius: 12px; overflow: hidden; }
+.salle-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; background: #070914; }
+.salle-scene.glisse { cursor: grabbing; }
+.salle-scene.peinture { cursor: crosshair; }
+.salle-monde { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.salle-monde img, .salle-brouillard, .salle-traces { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.salle-trajet { fill: none; stroke-width: 3; stroke-dasharray: 7 5; vector-effect: non-scaling-stroke; opacity: .9; }
+.salle-marques { position: absolute; inset: 0; }
+.salle-marque { position: absolute; transform: translate(-50%, -50%) scale(var(--inv, 1)); background: none; border: 0; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; color: #fff; }
+.salle-marque span { margin-top: 3px; font: 600 12px/1.2 var(--body, system-ui); background: rgba(14,17,34,.85); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+.salle-lieu { transform: translate(-50%, -100%) scale(var(--inv, 1)); transform-origin: 50% 100%; flex-direction: column-reverse; }
+.salle-lieu i { width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c); border: 2px solid #0e1122; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.salle-lieu span { margin: 0 0 3px; }
+.salle-unite i { font-style: normal; font-size: 18px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: rgba(14,17,34,.9); border: 3px solid var(--c); box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.6); }
+.salle-unite.ancienne i { border-style: dashed; opacity: .8; }
+.salle-unite.choisie i { outline: 3px solid var(--suno, #e9b949); outline-offset: 2px; }
+.salle-marque.cachee { opacity: .45; }
+.salle-marque.cachee span { text-decoration: line-through; }
+.salle-fiche { position: absolute; left: 10px; right: 10px; bottom: 10px; max-width: 460px; max-height: 62%; overflow: auto; z-index: 3; background: var(--fond, #10121f); border: 1px solid var(--trait); border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.salle-fiche > b { display: block; font-size: 16px; margin: 0 28px 6px 0; }
+.salle-fiche p { margin: 4px 0; }
+.salle-fiche-fermer { position: absolute; top: 8px; right: 8px; z-index: 2; }
+.salle-form { margin-right: 30px; }
+.salle-form label { display: block; margin: 6px 0; }
+.salle-form label > span { display: block; font-size: 13px; opacity: .8; margin-bottom: 2px; }
+.salle-form label.perso-comp > span { display: inline; font-size: 14px; opacity: 1; }
+.salle-form input[type=text], .salle-form textarea, .salle-form select { width: 100%; box-sizing: border-box; }
+.salle-form .rangee { display: flex; gap: 6px; }
+.salle-form .rangee select { flex: 1; }
+.salle-barre { margin-bottom: 8px; }
+.salle-legende summary { cursor: pointer; }
+.salle-legende p { font-size: 13px; margin: 4px 0; }
+.salle-l0, .salle-l1, .salle-l2 { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; border: 1px solid var(--trait); }
+.salle-l0 { background: #0a0b16; } .salle-l1 { background: #4d5266; } .salle-l2 { background: #a7b6c9; }

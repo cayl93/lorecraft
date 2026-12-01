@@ -325,10 +325,13 @@
     const db = await window.claude.use("db");
     const sn = await db.collection(D.info.campagne + "/pj").get();
     ETAT.mes = sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.joueurId === D.info.id);
+    if (window.LC_SALLE) ETAT.nbCartes = await LC_SALLE.nbCartesJoueur(D.info.campagne);
     try { const rc = await db.collection(D.info.campagne + "/recits").get(); ETAT.recits = rc.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.date || 0) - (a.date || 0)); } catch (x) { ETAT.recits = []; }
   }
   function rendre() {
     RACINE.innerHTML = ""; window.scrollTo(0, 0);
+    if (ETAT.vue !== "salle" && window.LC_SALLE) LC_SALLE.quitterJoueur();
+    if (ETAT.vue === "salle" && window.LC_SALLE) { entete("🗺 Salle des cartes", () => { ETAT.vue = "accueil"; rendre(); }); LC_SALLE.pageJoueur(RACINE, D.info.campagne); return; }
     if (ETAT.vue === "assistant") return assistant();
     if (ETAT.vue === "fiche") { const p = ETAT.mes.find(x => x.id === ETAT.id); if (p) return pageFiche(p); ETAT.vue = "accueil"; }
     accueil();
@@ -346,6 +349,7 @@
     e("h1", { text: "Bonjour " + i.nom + " !" }, c);
     e("p", { class: "resume", text: `${h.titre || "Histoire"} · ${k.nom || "Campagne"}` + (i.univers === "azeroth" ? " · Azeroth (règles D&D × World of Warcraft)" : " · règles D&D 2024") }, c);
     if (h.accroches) { const d = e("details", { class: "perso-accroches" }, c); e("summary", { text: "Accroches du MJ" }, d); e("div", { class: "corps", html: md(h.accroches) }, d); }
+    if (ETAT.nbCartes) { const sc = bouton(c, "", () => { ETAT.vue = "salle"; rendre(); }, "perso-carte salle-entree"); e("span", { class: "perso-ini", text: "🗺" }, sc); const t = e("span", {}, sc); e("b", { text: "Salle des cartes" }, t); e("small", { text: ETAT.nbCartes + " carte" + (ETAT.nbCartes > 1 ? "s" : "") + " partagée" + (ETAT.nbCartes > 1 ? "s" : "") + " par le MJ" }, t); }
     e("h2", { text: "Mes personnages" }, c);
     if (!ETAT.mes.length) e("p", { class: "aide", text: "Tu n'as pas encore de personnage dans cette campagne." }, c);
     const l = e("div", { class: "perso-liste" }, c);

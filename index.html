@@ -3164,6 +3164,13 @@ function campagneVue(c) {
   if (peutEcrire && window.LC_PERSO) LC_PERSO.sectionInvitations(c, CH(`jdr/${hid}/campagnes/${cid}`));
   if (peutEcrire && window.LC_PERSO && LC_PERSO.sectionMemoires) LC_PERSO.sectionMemoires(c, CH(`jdr/${hid}/campagnes/${cid}`), Object.values(PJ).map(p => ({ id: p.id, nom: p.nom || "Sans nom", joueur: (p.joueur || "").trim() })).sort((a, b) => a.nom.localeCompare(b.nom, "fr")));
   if (peutEcrire && window.LC_SEANCE) LC_SEANCE.section(c, ctxSeance(k));
+  if (peutEcrire && window.LC_SALLE) LC_SALLE.sectionMJ(c, {
+    campagne: CH(`jdr/${hid}/campagnes/${cid}`),
+    cartes: async () => (await db.collection(CH("cartes")).get()).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x && x.image && x.w && x.h).sort((a, b) => (a.cree || 0) - (b.cree || 0)),
+    nomRepere: r => window.CARTE ? CARTE.nomRepere(r) : (r.label || "Lieu"),
+    couleurRepere: r => window.CARTE ? CARTE.couleurRepere(r) : "#ebe8f4",
+    article: id => ART[id] || null
+  });
   sectionRenommee(c, k);
   const act = el("div", { class: "barre", style: "margin-top:24px" }, c);
   bouton(act, "Modifier", () => { edition = { type: "campagne", id: k.id, data: { ...k } }; afficher(); }, "btn ecriture");
@@ -6608,13 +6615,14 @@ function reperesDe(articleId) {
 }
 function ouvrir(carteId, repId) { cid = carteId; ecrire(cleC(), carteId); recadrer = true; cibleOuvrir = repId; mode = null; if (location.hash !== "#carte") location.hash = "#carte"; else afficher(); }
 window.addEventListener("resize", () => { if (courant.vue === "carte") appliquer(); });
-window.CARTE = { afficher: () => afficher(), pret, changerUnivers, reperesDe, ouvrir };
+window.CARTE = { afficher: () => afficher(), pret, changerUnivers, reperesDe, ouvrir, nomRepere: nomRep, couleurRepere: couleurRep };
 if (db) pret();
 })();
 </script>
 <script src="lorecraft-perso-donnees.js"></script>
 <script src="lorecraft-perso.js"></script>
 <script src="lorecraft-seance.js"></script>
+<script src="lorecraft-salle.js"></script>
 <script src="lorecraft-ergo.js"></script>
 <script src="lorecraft-menu.js"></script>
 </body>
