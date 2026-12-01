@@ -71,7 +71,19 @@
     btn(z, "⤢", () => cadrer(), "").setAttribute("aria-label", "Recadrer");
     const vue = { x: 0, y: 0, s: 1 };
     function appliquer() { monde.style.transform = `translate(${vue.x}px,${vue.y}px) scale(${vue.s})`; monde.style.setProperty("--inv", 1 / vue.s); }
-    function cadrer() { const r = scene.getBoundingClientRect(); vue.s = Math.min(r.width / carte.w, r.height / carte.h) || 1; vue.x = (r.width - carte.w * vue.s) / 2; vue.y = (r.height - carte.h * vue.s) / 2; appliquer(); }
+    function cadrer() {
+      const W = scene.clientWidth, H = scene.clientHeight, k = opts.cadre ? opts.cadre() : null;
+      if (k && k.w > 0 && k.h > 0) { vue.s = Math.min(W / (k.w * carte.w), H / (k.h * carte.h)) || 1; vue.x = W / 2 - (k.x + k.w / 2) * carte.w * vue.s; vue.y = H / 2 - (k.y + k.h / 2) * carte.h * vue.s; }
+      else { vue.s = Math.min(W / carte.w, H / carte.h) || 1; vue.x = (W - carte.w * vue.s) / 2; vue.y = (H - carte.h * vue.s) / 2; }
+      appliquer();
+    }
+    // Partie de la carte visible à l'écran, en coordonnées normalisées.
+    function cadreVisible() {
+      const W = scene.clientWidth, H = scene.clientHeight;
+      const x0 = Math.max(0, -vue.x / vue.s / carte.w), y0 = Math.max(0, -vue.y / vue.s / carte.h);
+      const x1 = Math.min(1, (W - vue.x) / vue.s / carte.w), y1 = Math.min(1, (H - vue.y) / vue.s / carte.h);
+      return { x: x0, y: y0, w: Math.max(.01, x1 - x0), h: Math.max(.01, y1 - y0) };
+    }
     function zoomer(f, cx, cy) {
       const r = scene.getBoundingClientRect(); if (cx === undefined) { cx = r.width / 2; cy = r.height / 2; }
       const ns = Math.min(10, Math.max(0.03, vue.s * f)), k = ns / vue.s;
@@ -108,7 +120,7 @@
     scene.addEventListener("pointerup", fin); scene.addEventListener("pointercancel", fin);
     scene.addEventListener("wheel", ev => { ev.preventDefault(); const r = scene.getBoundingClientRect(); zoomer(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
     requestAnimationFrame(cadrer);
-    return { scene, monde, cv, svg, marques, cadrer, appliquer, vue };
+    return { scene, monde, cv, svg, marques, cadrer, appliquer, vue, cadreVisible };
   }
 
   // Dessine le brouillard. alphas = [inexploré, exploré, observé] (0 à 255).
@@ -212,7 +224,16 @@
     const haut = e("div", { class: "salle-haut" }, fond);
     e("b", { class: "salle-titre", text: "🗺 " + (carte.nom || "Carte") }, haut);
     const statut = e("span", { class: "aide salle-statut", role: "status" }, haut);
-    const part = btn(haut, "", () => { P.partagee = !P.partagee; majBoutons(); sauver(); }, "btn");
+    const part = btn(haut, "", () => { P.partagee = !P.partagee; if (!P.partagee && ctx.tele && ctx.tele.actif(carte.id)) ctx.tele.retirer(); majBoutons(); sauver(); }, "btn");
+    const tv = ctx.tele ? btn(haut, "", () => {
+      if (ctx.tele.actif(carte.id)) ctx.tele.retirer();
+      else { if (!P.partagee) { P.partagee = true; sauver(); } ctx.tele.montrer(carte.id, null); }
+      setTimeout(majBoutons, 50);
+    }, "btn") : null;
+    const tvc = ctx.tele ? btn(haut, "📐 Cadrer la télé sur ma vue", () => {
+      if (!P.partagee) { P.partagee = true; sauver(); }
+      ctx.tele.montrer(carte.id, V.cadreVisible()); statut.textContent = "La télé montre maintenant ce que tu vois."; setTimeout(majBoutons, 50);
+    }, "btn") : null;
     btn(haut, "Fermer", fermer, "btn");
     const outils = e("div", { class: "salle-outils" }, fond);
     const modes = e("div", { class: "puces", role: "group", "aria-label": "Outil" }, outils);
@@ -234,6 +255,7 @@
     function majBoutons() {
       part.textContent = P.partagee ? "📡 Partagée avec les joueurs" : "📡 Partager avec les joueurs";
       part.className = "btn" + (P.partagee ? " or" : ""); part.setAttribute("aria-pressed", String(!!P.partagee));
+      if (tv) { const on = ctx.tele.actif(carte.id); tv.textContent = on ? "📺 Sur la télé" : "📺 Montrer sur la télé"; tv.className = "btn" + (on ? " or" : ""); tv.setAttribute("aria-pressed", String(on)); tv.title = on ? "Touche pour retirer la carte de la télé" : "Affiche la vue des joueurs de cette carte sur l'écran des joueurs (partage la carte au besoin)"; }
       bm.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === outil)));
       bp.forEach(b => { b.setAttribute("aria-pressed", String(+b.dataset.r === rayon)); b.hidden = !["explorer", "observer", "masquer"].includes(outil); });
       ap.textContent = apercu ? "👁 Aperçu joueurs : activé" : "👁 Aperçu joueurs"; ap.setAttribute("aria-pressed", String(apercu));
@@ -412,5 +434,40 @@
     try { return (await (await db()).collection(campagne + "/salle").get()).docs.filter(d => (d.data() || {}).partagee).length; } catch (x) { return 0; }
   }
 
-  window.LC_SALLE = { sectionMJ, editeur, pageJoueur, quitterJoueur, nbCartesJoueur, _test: { grille, peindre, niveau, projection, normaliser } };
+  // =====================================================================
+  // Télé : vue des joueurs d'une carte, cadrée par le MJ
+  // =====================================================================
+  const abosTele = {}, CACHE = {};
+  function tele(box, campagne, S, opts) {
+    const cle = opts && opts.apercu ? "apercu" : "tele";
+    if (abosTele[cle]) { try { abosTele[cle](); } catch (x) {} delete abosTele[cle]; }
+    if (!S || !S.carte) { e("div", { class: "tele-vide", text: "Aucune carte" }, box); return; }
+    const chemin = campagne + "/salle/" + S.carte;
+    const zone = e("div", { class: "salle-zone salle-tele" }, box);
+    const titre = e("div", { class: "salle-tele-titre" }, box);
+    let C = CACHE[chemin] || null, V = null;
+    const rendre = () => {
+      if (!C) return;
+      titre.textContent = "🗺 " + (C.nom || "");
+      if (!V || V.monde.style.width !== C.w + "px") { zone.innerHTML = ""; V = visionneuse(zone, C, { cadre: () => S.cadre || null }); }
+      dessinerBrouillard(V.cv, C, C.etat || "", { cols: C.cols, rows: C.rows }, [255, 115, 0]);
+      V.marques.innerHTML = "";
+      (C.reperes || []).forEach(r => marqueLieu(V.marques, r, false, () => {}));
+      (C.unites || []).forEach(u => marqueUnite(V.marques, u, false, false, () => {}));
+      dessinerTraces(V.svg, C, C.unites || []);
+    };
+    rendre();
+    db().then(base => {
+      if (!box.isConnected && C) return;
+      abosTele[cle] = base.doc(chemin).onSnapshot(sn => {
+        if (!box.isConnected) { if (abosTele[cle]) { try { abosTele[cle](); } catch (x) {} delete abosTele[cle]; } return; }
+        if (!sn.exists || !(sn.data() || {}).partagee) { zone.innerHTML = ""; V = null; titre.textContent = "Cette carte n'est pas partagée avec les joueurs."; return; }
+        const d = sn.data(); CACHE[chemin] = d;
+        if (C && V && d.maj === C.maj) return;
+        C = d; rendre();
+      }, () => {});
+    });
+  }
+
+  window.LC_SALLE = { tele, sectionMJ, editeur, pageJoueur, quitterJoueur, nbCartesJoueur, _test: { grille, peindre, niveau, projection, normaliser } };
 })();

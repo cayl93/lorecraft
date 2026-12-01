@@ -3169,7 +3169,12 @@ function campagneVue(c) {
     cartes: async () => (await db.collection(CH("cartes")).get()).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x && x.image && x.w && x.h).sort((a, b) => (a.cree || 0) - (b.cree || 0)),
     nomRepere: r => window.CARTE ? CARTE.nomRepere(r) : (r.label || "Lieu"),
     couleurRepere: r => window.CARTE ? CARTE.couleurRepere(r) : "#ebe8f4",
-    article: id => ART[id] || null
+    article: id => ART[id] || null,
+    tele: {
+      actif: id => T.tele === "salle" && !!T.salle && T.salle.carte === id,
+      montrer: (id, cadre) => ecrireT({ ...T, tele: "salle", salle: { carte: id, cadre: cadre || null } }),
+      retirer: () => ecrireT({ ...T, tele: "auto" })
+    }
   });
   sectionRenommee(c, k);
   const act = el("div", { class: "barre", style: "margin-top:24px" }, c);
@@ -4158,7 +4163,7 @@ function apercuJoueurs(box) {
 function blocTele(box, sansApercu) {
   if (!sansApercu) apercuJoueurs(box);
   const tv = T.tele || "auto", a = T.affiche;
-  const etatTv = tv === "noir" ? "écran noir" : tv === "savoir" ? "ce que les joueurs savent" : (tv === "plateau" || (tv === "auto" && PL.visible)) ? "le plateau de combat" : a && (a.image || a.titre || a.texte) ? (a.titre || (a.image ? "une image" : "un texte")) : "le titre de l'histoire";
+  const etatTv = tv === "salle" ? "la salle des cartes" : tv === "noir" ? "écran noir" : tv === "savoir" ? "ce que les joueurs savent" : (tv === "plateau" || (tv === "auto" && PL.visible)) ? "le plateau de combat" : a && (a.image || a.titre || a.texte) ? (a.titre || (a.image ? "une image" : "un texte")) : "le titre de l'histoire";
   el("p", { class: "mj-etat", text: "Les joueurs voient : " + etatTv }, box);
   const b = el("div", { class: "mj-boutons ecriture" }, box);
   const btn = (txt, on, fn, t) => { const x = bouton(b, txt, fn, "btn mini" + (on ? " or" : "")); x.setAttribute("aria-pressed", String(!!on)); if (t) x.title = t; return x; };
@@ -4166,6 +4171,7 @@ function blocTele(box, sansApercu) {
   btn("🗺 Carte", tv === "plateau", () => { if (!PL.visible) ecrirePl({ ...PL, visible: true }); ecrireT({ ...T, tele: "plateau" }); });
   btn("🖼 Image / texte", tv === "image", () => ecrireT({ ...T, tele: "image" }));
   btn("📖 Savoir", tv === "savoir", () => ecrireT({ ...T, tele: "savoir" }), "Ce que les joueurs ont découvert");
+  if (T.salle && T.salle.carte) btn("🧭 Salle des cartes", tv === "salle", () => ecrireT({ ...T, tele: "salle" }), "La dernière carte de la salle des cartes montrée à la télé");
   btn("⬛ Noir", tv === "noir", () => ecrireT({ ...T, tele: "noir" }));
   const b2 = el("div", { class: "barre", style: "margin-top:6px" }, box);
   bouton(b2, "📺 Cet onglet devient l'écran des joueurs", () => { location.hash = "#tele"; }, "btn mini or").title = "À utiliser dans un deuxième onglet de Lorecraft, celui que tu castes";
@@ -4461,6 +4467,11 @@ function vueTele(r) {
     if (!sav.length) el("p", { class: "aide", text: "Rien pour l'instant." }, box);
     const gr = el("div", { class: "vj-savoir-grille" }, box);
     sav.forEach(x => { const f = el("div", { class: "vj-savoir-fiche" }, gr); if (x.image) { const im = el("img", { src: urlImage(x.image), alt: x.nom }, f); im.onclick = () => ouvrirZoom(document.body, x.image, "vj-zoom", null, im); } const t = el("div", {}, f); el("b", { text: x.nom }, t); if (x.texte) el("div", { class: "corps", html: md(x.texte).replace(/<a class="interne"[^>]*>|<\/a>/g, "") }, t); });
+    return;
+  }
+  if (choix === "salle" && window.LC_SALLE) {
+    const box = el("div", { class: "tele-plateau tele-salle" }, r);
+    LC_SALLE.tele(box, CH(`jdr/${hid}/campagnes/${cid}`), T.salle, { apercu: !!r.dataset.apercu });
     return;
   }
   const montrerPlateau = choix === "plateau" || (choix === "auto" && PL.visible);

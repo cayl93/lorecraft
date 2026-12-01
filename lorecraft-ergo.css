@@ -523,3 +523,12 @@ html.salle-ouverte { overflow: hidden; }
 .salle-legende p { font-size: 13px; margin: 4px 0; }
 .salle-l0, .salle-l1, .salle-l2 { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; border: 1px solid var(--trait); }
 .salle-l0 { background: #0a0b16; } .salle-l1 { background: #4d5266; } .salle-l2 { background: #a7b6c9; }
+/* Salle des cartes sur la télé */
+.tele-salle { display: flex; }
+.tele-salle .salle-tele { position: absolute; inset: 0; }
+.tele-salle .zoom { display: none; }
+.tele-salle .salle-scene { cursor: default; background: #000; }
+.tele-salle .salle-marque span { font-size: 16px; padding: 2px 8px; }
+.tele-salle .salle-unite i { width: 42px; height: 42px; font-size: 24px; }
+.salle-tele-titre { position: absolute; left: 2vw; top: 2vh; z-index: 3; color: #f2e8cf; font-size: clamp(18px, 2vw, 30px); font-weight: 700; text-shadow: 0 2px 8px #000; pointer-events: none; }
+.salle-tele-titre:empty { display: none; }
