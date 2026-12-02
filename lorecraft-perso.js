@@ -337,6 +337,9 @@
       return;
     }
     await chargerMes();
+    // Un seul personnage : on l'ouvre directement à la première visite de la session.
+    let dejaOuvert = false; try { dejaOuvert = sessionStorage.getItem("lc-perso-ouvert") === "1"; sessionStorage.setItem("lc-perso-ouvert", "1"); } catch (x) {}
+    if (!dejaOuvert && ETAT.vue === "accueil" && ETAT.mes.length === 1) { ETAT.vue = "fiche"; ETAT.id = ETAT.mes[0].id; }
     rendre();
   }
   function relancer() { D.promesse = null; const p = document.getElementById("joueurs"); RACINE.remove(); afficher(p); }
@@ -365,15 +368,23 @@
     e("h2", { text: "Espace joueur" }, m);
     if (G.alerte) e("p", { class: "aide", style: "color:var(--alerte)", text: G.alerte }, m);
     e("p", { text: texte || (G.session ? `Ton compte Google (${courriel()}) n'est lié à aucune invitation. Ouvre le lien que ton MJ t'a envoyé : il sera lié automatiquement.` : "Pour créer ton personnage, ouvre le lien d'invitation que ton MJ t'a envoyé. Tu peux aussi le coller ici.") }, m);
-    if (!G.session) {
-      const g = e("div", { class: "perso-compte" }, m);
-      boutonGoogle(g, googleDabord ? "Me connecter avec Google" : "J'ai déjà lié mon compte Google");
-    } else bouton(m, "Changer de compte Google", () => LORECRAFT.connexionGoogle("#perso"), "btn mini");
-    const f = e("form", { class: "rangee" }, m);
-    const i = e("input", { type: "text", placeholder: "Lien ou code d'invitation", "aria-label": "Lien ou code d'invitation", autocomplete: "off", style: "flex:1;min-width:0" }, f);
-    e("button", { class: "btn or", text: "Valider" }, f);
-    f.onsubmit = ev => { ev.preventDefault(); const mm = i.value.match(/([a-f0-9]{20,})/i); if (!mm) { i.setCustomValidity("Code non reconnu"); i.reportValidity(); return; } localStorage.setItem(CLE, mm[1]); D.promesse = null; RACINE.remove(); afficher(document.getElementById("joueurs")); };
-    const r2 = e("p", {}, m); const a = e("a", { href: "#joueur", class: "btn" }, r2); a.textContent = "Suivre la partie";
+    // 1. Le cas le plus courant : le lien reçu du MJ. 2. Un compte Google déjà lié. 3. Juste regarder.
+    const blocCode = () => {
+      const f = e("form", { class: "rangee perso-code-form" }, m);
+      const i = e("input", { type: "text", placeholder: "Colle ici le lien reçu du MJ", "aria-label": "Lien ou code d'invitation", autocomplete: "off", style: "flex:1;min-width:0" }, f);
+      e("button", { class: "btn " + (googleDabord ? "" : "or"), text: "Ouvrir" }, f);
+      f.onsubmit = ev => { ev.preventDefault(); const mm = i.value.match(/([a-f0-9]{20,})/i); if (!mm) { i.setCustomValidity("Code non reconnu : colle le lien complet que ton MJ t'a envoyé."); i.reportValidity(); return; } localStorage.setItem(CLE, mm[1]); D.promesse = null; RACINE.remove(); afficher(document.getElementById("joueurs")); };
+      i.oninput = () => i.setCustomValidity("");
+    };
+    const blocGoogle = () => {
+      if (!G.session) {
+        const g = e("div", { class: "perso-compte" }, m);
+        if (!googleDabord) e("p", { class: "aide", style: "margin:0", text: "Tu as déjà lié ton compte Google ?" }, g);
+        const bg = boutonGoogle(g, "Me connecter avec Google"); if (!googleDabord) bg.classList.remove("or");
+      } else bouton(m, "Changer de compte Google", () => LORECRAFT.connexionGoogle("#perso"), "btn mini");
+    };
+    if (googleDabord) { blocGoogle(); blocCode(); } else { blocCode(); blocGoogle(); }
+    const r2 = e("p", { class: "aide", style: "margin-top:18px" }, m); const a = e("a", { href: "#joueur", class: "lnk" }, r2); a.textContent = "Juste regarder la partie, sans personnage →";
   }
   async function chargerMes() {
     const db = await window.claude.use("db");
@@ -453,7 +464,7 @@
   const ETAPES = [["classe", "Classe"], ["origine", "Origine"], ["caracs", "Caractéristiques"], ["comps", "Compétences"], ["sorts", "Sorts"], ["equip", "Équipement"], ["identite", "Identité"], ["recap", "Récapitulatif"]];
   function assistant() {
     const F = ETAT.F;
-    entete(ETAT.id ? "Modifier " + (F.nom || "le personnage") : "Nouveau personnage", () => { if (confirm("Quitter sans enregistrer ?")) { ETAT.vue = ETAT.id ? "fiche" : "accueil"; rendre(); } });
+    entete(ETAT.id ? "Modifier " + (F.nom || "le personnage") : "Nouveau personnage", async () => { if (await LC_UI.confirmer("Quitter sans enregistrer ? Ce que tu as entré sera perdu.", { oui: "Quitter", danger: true })) { ETAT.vue = ETAT.id ? "fiche" : "accueil"; rendre(); } });
     const nav = e("nav", { class: "perso-etapes", "aria-label": "Étapes" }, RACINE);
     ETAPES.forEach(([id, lab], i) => { const b = bouton(nav, `${i + 1}. ${lab}`, () => { ETAT.etape = i; rendre(); }, "puce"); if (i === ETAT.etape) b.setAttribute("aria-current", "step"); if (id === "sorts" && !classeBase(F)?.sorts) b.classList.add("discret"); });
     const c = e("div", { class: "perso-corps" }, RACINE);
@@ -817,7 +828,7 @@
   async function sauver() {
     const F = ETAT.F; const pb = verifier(F);
     if (pb.some(x => /nom/.test(x))) { ETAT.etape = ETAPES.findIndex(x => x[0] === "identite"); rendre(); alert("Donne un nom à ton personnage."); return; }
-    if (pb.length && !confirm("Il reste des choses à compléter :\n• " + pb.join("\n• ") + "\n\nEnregistrer quand même ? Tu pourras modifier la fiche plus tard.")) return;
+    if (pb.length && !(await LC_UI.confirmer("• " + pb.join("\n• ") + "\n\nEnregistrer quand même ? Tu pourras modifier la fiche plus tard.", { titre: "Il reste des choses à compléter", oui: "Enregistrer quand même" }))) return;
     const id = ETAT.id || ("pj-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const data = { ...versDoc(F), fiche: F, maj: Date.now() };
     try { await rpc("joueur_ecrire_pj", { p_code: code(), p_id: id, p_data: data }); }
@@ -1045,7 +1056,7 @@
         const avecD20 = jet.kind !== "libre" && jet.mode !== "sauvegarde";
         if (avecD20 && !etat.r20) { msg.textContent = "Entre d'abord ton d20."; return; }
         const deg = jet.kind === "attaque" || jet.kind === "libre";
-        if (deg && (jet.groupes || []).length + etat.extras.length > 0 && !etat.rDeg && !(etat.r20 && etat.r20.nat1)) { if (!confirm("Les dés de dégâts ne sont pas tous entrés. Envoyer seulement le jet d'attaque ?")) return; }
+        if (deg && (jet.groupes || []).length + etat.extras.length > 0 && !etat.rDeg && !(etat.r20 && etat.r20.nat1)) { if (!(await LC_UI.confirmer("Les dés de dégâts ne sont pas tous entrés. Envoyer seulement le jet d'attaque ?", { oui: "Envoyer l'attaque" }))) return; }
         const c = cibles.find(x => x.id === etat.cible);
         const p = { pj, nom: F.nom || "", titre: jet.titre, kind: jet.kind, mode: jet.mode || null, comp: jet.comp || null, car: jet.car || null,
           r20: avecD20 ? etat.r20 : null, degats: etat.rDeg, cible: c ? { id: c.id, nom: c.nom } : null,
@@ -1583,7 +1594,7 @@
             const nd = bouton(r, "Nommer DM", async () => {
               if (nd.dataset.c !== "1") { nd.dataset.c = "1"; nd.textContent = `Confirmer : ${j.nom} devient DM`; return; }
               try { await LORECRAFT.passerDM(campagne, j.id); } catch (x) { alert("Passation impossible : " + (x.message || x)); dessiner(); return; }
-              alert(`${j.nom} est maintenant le DM de cette campagne. Tu en deviens joueur.`); location.reload();
+              alert(`${j.nom} est maintenant le DM de cette campagne. Tu en deviens joueur.`); setTimeout(() => location.reload(), 2200);
             }, "btn mini"); nd.title = "Donner ton rôle de DM à ce joueur : tu deviens joueur de la campagne";
           }
         } else e("span", { class: "aide", text: "pas encore lié à Google" }, r);
