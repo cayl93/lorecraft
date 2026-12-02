@@ -1332,7 +1332,7 @@ function appliquerCategories(items) {
 }
 
 // ---------- état ----------
-let db = null, peutEcrire = true;
+let db = null, peutEcrire = true, ADMIN = true, CONNECTE = false;
 let ART = {};               // id -> {id, nom, cat, trad, resume, corps}
 let LIENS = [];             // [{de, vers, rel}]
 let CHRONO = { eres: [], lignes: [], evenements: [] };
@@ -2057,7 +2057,8 @@ function pageSauvegarde() {
 // ---------- SECRETS DU MJ ET HISTORIQUE ----------
 let SECRETS = {}, MODIFS = [], vueLecteur = lire("lorecraft-vue-lecteur", false);
 const cleSecret = id => `${uid}~${id}`;
-const voirSecrets = () => peutEcrire && !vueLecteur;
+const lireSecrets = () => ADMIN || !!(window.LORECRAFT && LORECRAFT.dmUnivers && LORECRAFT.dmUnivers(uid));
+const voirSecrets = () => (peutEcrire || lireSecrets()) && !vueLecteur;
 function secretDe(a, champ) { const s = SECRETS[a.id]; if (s && s.champs && !valeurVide(s.champs[champ])) return s.champs[champ]; return (a.champs || {})[champ]; }
 function basculeLecteur(p) {
   if (!peutEcrire) return;
@@ -2605,6 +2606,7 @@ function appliquerDroits() { document.querySelectorAll(".ecriture").forEach(n =>
 const courant = { vue: "wiki", article: null };
 let recadre = false;
 function router() {
+  if (!ADMIN) peutEcrire = false;
   const h = location.hash || "#wiki";
   let vueId = "wiki"; courant.article = null;
   if (h === "#liens") vueId = "liens";
@@ -2665,7 +2667,10 @@ async function demarrer() {
     const user = await claude.use("user");
     if (user && user.can) { const ok = await user.can("data.write"); if (ok === false) peutEcrire = false; }
   } catch (e) {}
-  if (!peutEcrire && (!location.hash || location.hash === "#wiki" || location.hash === "#jdr")) { location.hash = "#joueur"; }
+  // ADMIN : tous les droits. Les autres comptes connectés ont les droits de DM sur leurs campagnes seulement.
+  ADMIN = peutEcrire;
+  try { if (window.LORECRAFT && LORECRAFT.session) { CONNECTE = !!(await LORECRAFT.session()); if (CONNECTE) await LORECRAFT.roles(); } } catch (e) {}
+  if (!peutEcrire && !CONNECTE && (!location.hash || location.hash === "#wiki" || location.hash === "#jdr")) { location.hash = "#joueur"; }
   const minuteur = setTimeout(() => { if (!charge.articles) { messagePage("Données inaccessibles pour l'instant", "Vérifie ta connexion ; la page se mettra à jour d'elle-même."); etat("Données inaccessibles", true); } }, 10000);
   const erreur = e => { etat(e && e.code === "revoked" ? "Accès retiré." : "Connexion aux données interrompue.", true); };
   if (window.JDR) JDR.pret();
@@ -2705,7 +2710,7 @@ function ouvrirUnivers(id, minuteur) {
   }), erreur));
   abosUnivers.push(db.doc(CH("config/liens")).onSnapshot(garde(d => { LIENS = (d.exists && d.data().items) || []; charge.liens = true; rafraichir("liens"); }), erreur));
   abosUnivers.push(db.doc(CH("config/chrono")).onSnapshot(garde(d => { const x = d.exists ? d.data() : {}; CHRONO = { eres: x.eres || [], lignes: x.lignes || [], evenements: x.evenements || [] }; charge.chrono = true; rafraichir("chrono"); }), erreur));
-  if (peutEcrire) abosUnivers.push(db.collection("secrets").where("univers", "==", id).onSnapshot(garde(snap => { SECRETS = {}; snap.docs.forEach(d => { const x = d.data(); if (x && x.article) SECRETS[x.article] = x; }); rafraichir("secrets"); }), () => {}));
+  if (peutEcrire || lireSecrets()) abosUnivers.push(db.collection("secrets").where("univers", "==", id).onSnapshot(garde(snap => { SECRETS = {}; snap.docs.forEach(d => { const x = d.data(); if (x && x.article) SECRETS[x.article] = x; }); rafraichir("secrets"); }), () => {}));
   abosUnivers.push(db.doc(CH("config/modifs")).onSnapshot(garde(d => { MODIFS = (d.exists && d.data().items) || []; }), () => {}));
   abosUnivers.push(db.doc(CH("config/calendrier")).onSnapshot(garde(d => { const x = d.exists ? d.data() : null; CAL = x && Array.isArray(x.mois) && x.mois.length ? { semaine: [], lunes: [], ...x } : calDefaut(); if (courant.vue === "chronologie") construireGrille(); }), erreur));
   abosUnivers.push(db.doc(CH("config/categories")).onSnapshot(garde(d => { const it = d.exists && d.data().items; appliquerCategories(Array.isArray(it) && it.length ? it : catsParDefaut()); charge.categories = true; construireFiltresCat(); rafraichir("articles"); }), erreur));
@@ -3031,8 +3036,15 @@ function rendre() {
 }
 racine.addEventListener("focusout", () => setTimeout(() => { if (enAttente && !edition && !presEdit && !occupe() && courant.vue === "jdr") afficher(); }, 0));
 
+// ---------- droits du DM de la campagne ----------
+const cheminCampagne = () => (hid && cid ? CH(`jdr/${hid}/campagnes/${cid}`) : null);
+function estDMCourant() { const p = cheminCampagne(); return ADMIN || !!(p && window.LORECRAFT && LORECRAFT.dmDe && LORECRAFT.dmDe(p)); }
+// Un DM qui n'est pas admin lit l'histoire (Préparer) et modifie seulement sa campagne (Jouer, Suivi).
+function majDroitsJdr() { if (ADMIN) return; peutEcrire = courant.vue === "jdr" && estDMCourant() && !ONGLETS_MODE.preparer.includes(onglet) && !(edition && !["campagne", "pj"].includes(edition.type)); }
+
 // ---------- coquille ----------
 function afficher() {
+  majDroitsJdr();
   const ancien = $("#jdr-contenu"); const defil = ancien ? ancien.scrollTop : 0;
   racine.innerHTML = ""; enAttente = false;
   if (!demarre || !chargeH) { el("div", { class: "message", html: db === null && demarre ? "<h2>Données indisponibles</h2>" : "<h2>Chargement…</h2><p>Ouverture de tes histoires.</p>" }, racine); return; }
@@ -3058,7 +3070,7 @@ function afficher() {
       const sc = el("select", { "aria-label": "Campagne" }, barre);
       if (!cs.length) el("option", { value: "", text: "Aucune campagne" }, sc);
       cs.forEach(x => { const o = el("option", { value: x.id, text: nomCampagne(x), title: x.nom || "" }, sc); if (x.id === cid) o.selected = true; });
-      if (peutEcrire) el("option", { value: "__nouvelle", text: "+ Nouvelle campagne…" }, sc);
+      if (ADMIN || CONNECTE) el("option", { value: "__nouvelle", text: "+ Nouvelle campagne…" }, sc);
       sc.onchange = () => { if (sc.value === "__nouvelle") { sc.value = cid || ""; nouvelleCampagne(); return; } if (sc.value && sc.value !== cid) choisirCampagne(sc.value); };
     }
   }
@@ -3116,7 +3128,8 @@ function sansCampagne(c) {
   el("h1", { text: "Aucune campagne" }, c);
   el("p", { class: "resume", text: "Une campagne, c'est une partie de cette histoire jouée par un groupe : ses personnages, sa table de jeu et son journal." }, c);
   el("p", { class: "aide", text: "Tu peux faire jouer la même histoire à plusieurs groupes : les scènes, les PNJ et les rencontres restent communs, chaque campagne garde ses propres personnages et sa progression." }, c);
-  bouton(c, "Créer une campagne", nouvelleCampagne, "btn or ecriture");
+  if (ADMIN || CONNECTE) bouton(c, "Créer une campagne", nouvelleCampagne, "btn or");
+  else el("p", { class: "aide", text: "Connecte-toi pour lancer ta propre campagne : tu en deviendras le DM." }, c);
 }
 function ctxSeance(k) {
   const chemin = CH(`jdr/${hid}/campagnes/${cid}`);
@@ -3437,7 +3450,9 @@ function formulaire(c) {
     } else if (type === "campagne") {
       const nid = id || nouvelId("camp");
       data.cree = (CAMP[nid] && CAMP[nid].cree) || Date.now();
-      if (await sauver(() => db.doc(CH(`jdr/${hid}/campagnes/${nid}`)).set(data))) {
+      // Nouvelle campagne : créée par la fonction du serveur, qui en fait la personne connectée le DM.
+      const creer = !id && window.LORECRAFT && LORECRAFT.creerCampagne;
+      if (await sauver(() => creer ? LORECRAFT.creerCampagne(CH(`jdr/${hid}`), nid, data) : db.doc(CH(`jdr/${hid}/campagnes/${nid}`)).set(data))) {
         CAMP[nid] = { id: nid, ...data }; edition = null;
         if (!id) { onglet = "campagne"; ecrire("lorecraft-jdr-onglet", "campagne"); choisirCampagne(nid); } else afficher();
       }
@@ -3750,12 +3765,14 @@ let PARTIE_PUBLIEE = "";
 function publierPartie() {
   if (!peutEcrire || !db || !hid || !cid) return;
   const k = [uid, hid, cid].join("|"); if (k === PARTIE_PUBLIEE) return; PARTIE_PUBLIEE = k;
-  try { db.doc("partie/actuelle").set({ u: uid, h: hid, c: cid, t: Date.now() }); } catch (e) {}
+  try { db.doc(cheminPartie()).set({ u: uid, h: hid, c: cid, t: Date.now() }); } catch (e) {}
 }
 let aboPartie = null;
+// L'admin publie la partie dans « partie/actuelle » ; chaque autre DM dans « partie/<son id> ».
+function cheminPartie() { return !ADMIN && window.LORECRAFT && LORECRAFT.estDMQuelque && LORECRAFT.estDMQuelque() && LORECRAFT.monId() ? "partie/" + LORECRAFT.monId() : "partie/actuelle"; }
 function suivrePartie() {
   if (aboPartie || !db) return;
-  aboPartie = db.doc("partie/actuelle").onSnapshot(d => {
+  aboPartie = db.doc(cheminPartie()).onSnapshot(d => {
     const p = d.exists ? d.data() : null; if (!p || !p.u || !p.h) return;
     ecrire("lorecraft-jdr-h-" + p.u, p.h); if (p.c) ecrire(`lorecraft-jdr-c-${p.u}-${p.h}`, p.c);
     if (p.u !== uid) { ouvrirUnivers(p.u); return; }

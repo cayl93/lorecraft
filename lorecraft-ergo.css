@@ -68,7 +68,7 @@
 }
 
 /* Mode lecteur (joueurs) : pas d'onglets de préparation */
-body.lecteur #onglet-jdr, body.lecteur #onglet-roman { display: none; }
+body.lecteur #onglet-roman, body.lecteur:not(.lc-connecte) #onglet-jdr { display: none; }
 
 /* Les commandes d'écriture masquées doivent le rester, même dans une rangée flexible */
 .ecriture[hidden] { display: none !important; }
@@ -545,3 +545,4 @@ html.salle-ouverte { overflow: hidden; }
 .perso-invite-bloc .perso-invite { border-top: 0; }
 .perso-invite-pj { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 4px; }
 .perso-invite-pj select { max-width: 240px; }
+.perso-dm { margin: 4px 0 8px; color: var(--suno); font-weight: 600; }

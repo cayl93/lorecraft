@@ -82,7 +82,11 @@
     let mj = false;
     try { mj = window.LORECRAFT ? await LORECRAFT.estMJ() : false; } catch (e) {}
     if (mj) { document.body.classList.add("lc-mj-actif"); fab(); }
-    else modeLecteur();
+    else {
+      modeLecteur();
+      // Compte connecté (joueur ou DM d'une campagne) : l'onglet JdR reste accessible.
+      try { if (window.LORECRAFT && await LORECRAFT.session()) document.body.classList.add("lc-connecte"); } catch (e) {}
+    }
     // Le bouton MJ va dans l'en-tête, à côté de l'univers, plutôt qu'en fin de rangée.
     const mjb = document.querySelector("header .lc-mj"), univ = document.querySelector("header .univers");
     if (mjb && univ && mjb.parentNode === univ.parentNode) univ.after(mjb);

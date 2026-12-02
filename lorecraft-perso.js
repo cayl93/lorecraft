@@ -1544,12 +1544,15 @@
   async function sectionInvitations(parent, campagne) {
     const s = e("section", { class: "perso-invit" }, parent);
     e("h3", { text: "Joueurs invités" }, s);
-    e("p", { class: "aide", text: "Chaque joueur reçoit un lien personnel et secret. En l'ouvrant, il se connecte avec Google : l'invitation est alors liée à son compte (le lien ne marche plus pour personne d'autre) et il retrouve son personnage sur tous ses appareils. Associe ici les personnages que tu as créés toi-même." }, s);
+    e("p", { class: "aide", text: "Seul le DM de la campagne invite des joueurs. Chaque joueur reçoit un lien personnel et secret ; en l'ouvrant, il se connecte avec Google et l'invitation est liée à son compte (le lien ne marche plus pour personne d'autre). Associe ici les personnages que tu as créés toi-même." }, s);
+    const dmLigne = e("p", { class: "perso-dm" }, s);
     const l = e("div", {}, s);
     const c = await LORECRAFT.sb();
     const db = await window.claude.use("db");
     const dessiner = async () => {
       l.textContent = "Chargement…";
+      const role = await LORECRAFT.dmCampagne(campagne).catch(() => null);
+      dmLigne.textContent = "🎲 DM de la campagne : " + (role ? (role.dm === LORECRAFT.monId() ? "toi" + (role.dm_courriel ? " (" + role.dm_courriel + ")" : "") : role.dm_courriel || "un autre compte") : "non défini");
       const [{ data, error }, pjs] = await Promise.all([
         c.from("joueurs").select("id,code,nom,cree,courriel,user_id,lie_le").eq("campagne", campagne).order("cree"),
         db.collection(campagne + "/pj").get().then(sn => sn.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])
@@ -1576,6 +1579,13 @@
             const { error: er } = await c.from("joueurs").update({ user_id: null, courriel: null, lie_le: null }).eq("id", j.id);
             if (er) alert("Impossible : " + er.message); dessiner();
           }, "btn mini"); dl.title = "Le joueur pourra lier un autre compte Google avec son lien";
+          if (!role || role.dm !== j.user_id) {
+            const nd = bouton(r, "Nommer DM", async () => {
+              if (nd.dataset.c !== "1") { nd.dataset.c = "1"; nd.textContent = `Confirmer : ${j.nom} devient DM`; return; }
+              try { await LORECRAFT.passerDM(campagne, j.id); } catch (x) { alert("Passation impossible : " + (x.message || x)); dessiner(); return; }
+              alert(`${j.nom} est maintenant le DM de cette campagne. Tu en deviens joueur.`); location.reload();
+            }, "btn mini"); nd.title = "Donner ton rôle de DM à ce joueur : tu deviens joueur de la campagne";
+          }
         } else e("span", { class: "aide", text: "pas encore lié à Google" }, r);
         const ent = e("input", { type: "text", readonly: true, value: lien, "aria-label": "Lien de " + j.nom }, r); ent.onfocus = () => ent.select();
         bouton(r, navigator.share ? "Partager" : "Copier", async () => {

@@ -174,6 +174,41 @@
   }
   const user = Object.freeze({ can: async quoi => (quoi === "data.write" ? estMJ() : false) });
 
+  // ---------- rôles par campagne ----------
+  // R.dm : campagnes dont la personne connectée est le DM. L'admin (estMJ) a tous les droits.
+  const R = { pret: null, id: null, dm: new Set() };
+  function roles(force) {
+    if (!R.pret || force) R.pret = sb().then(async c => {
+      const { data } = await c.auth.getSession(); const s = data && data.session;
+      R.id = s ? s.user.id : null; R.dm = new Set();
+      if (!s) return R;
+      const r = await c.from("campagnes_roles").select("campagne").eq("dm", R.id);
+      (r.data || []).forEach(x => R.dm.add(x.campagne));
+      return R;
+    }).catch(() => R);
+    return R.pret;
+  }
+  const univDe = p => (String(p).startsWith("univers/") ? p.split("/")[1] : "shadraat");
+  const dmDe = chemin => R.dm.has(chemin);
+  const dmUnivers = u => [...R.dm].some(p => univDe(p) === u);
+  async function creerCampagne(histoire, id, data) {
+    const c = await sb();
+    const { data: chemin, error } = await c.rpc("campagne_creer", { p_histoire: histoire, p_id: id, p_data: data });
+    if (error) throw { code: error.code === "42501" ? "permission-denied" : "unavailable", message: error.message };
+    R.dm.add(chemin); return chemin;
+  }
+  async function passerDM(campagne, joueurId) {
+    const c = await sb();
+    const { error } = await c.rpc("campagne_passer_dm", { p_campagne: campagne, p_joueur: joueurId });
+    if (error) throw error;
+    R.dm.delete(campagne);
+  }
+  async function dmCampagne(campagne) {
+    const c = await sb();
+    const { data } = await c.from("campagnes_roles").select("dm,dm_courriel").eq("campagne", campagne).maybeSingle();
+    return data || null;
+  }
+
   // ---------- images et fichiers ----------
   // Images venues de la version Claude : servies par GitHub Pages (dossier blobs/).
   const ANCIENNES = window.LORECRAFT_BLOBS || {};
@@ -201,7 +236,8 @@
 
   const caps = { db, user, assets, downloads };
   window.claude = Object.freeze({ use: async nom => (nom === "db" ? (await sb(), db) : caps[nom] || null) });
-  window.LORECRAFT = { blobUrl, sb, estMJ, ecrireDoc, assets, panneauImport: (...a) => panneauImport(...a), connexionGoogle: (...a) => connexionGoogle(...a), deconnexion: (...a) => deconnexion(...a), session: () => session() };
+  window.LORECRAFT = { blobUrl, sb, estMJ, ecrireDoc, assets, panneauImport: (...a) => panneauImport(...a), connexionGoogle: (...a) => connexionGoogle(...a), deconnexion: (...a) => deconnexion(...a), session: () => session(),
+    roles, dmDe, dmUnivers, creerCampagne, passerDM, dmCampagne, monId: () => R.id, estDMQuelque: () => R.dm.size > 0 };
 
   // ---------- connexion (MJ et joueurs) ----------
   // Google : retour sur la même page ; le fragment voulu (#perso…) est mémorisé le temps de l'aller-retour.
@@ -220,8 +256,9 @@
   }
   function connexion() {
     const fond = document.createElement("div"); fond.className = "lc-import";
-    fond.innerHTML = `<div class="lc-boite" role="dialog" aria-label="Connexion MJ">
-      <h2>Connexion MJ</h2>
+    fond.innerHTML = `<div class="lc-boite" role="dialog" aria-label="Connexion">
+      <h2>Connexion</h2>
+      <p class="aide" style="margin:0">Avec ton compte Google, tu retrouves tes personnages et tu peux lancer tes propres campagnes.</p>
       <button type="button" class="btn or" id="lc-google">Continuer avec Google</button>
       <button type="button" class="btn" id="lc-lien">Recevoir un lien par courriel</button>
       <button type="button" class="btn mini" id="lc-fermer">Annuler</button></div>`;
@@ -242,8 +279,8 @@
     const c = await sb();
     const { data } = await c.auth.getSession();
     if (mj) { b.textContent = "MJ ✓"; b.title = "Connecté comme MJ · toucher pour se déconnecter"; b.setAttribute("aria-label", "Connecté comme MJ, se déconnecter"); b.onclick = () => { if (confirm("Te déconnecter du mode MJ ?")) deconnexion(); }; }
-    else if (data && data.session) { b.textContent = "Déconnexion"; b.title = "Connecté : " + ((data.session.user && data.session.user.email) || "compte"); b.onclick = () => deconnexion(); }
-    else { b.textContent = "Connexion MJ"; b.onclick = connexion; }
+    else if (data && data.session) { b.textContent = "Déconnexion"; b.classList.add("lc-connecte-btn"); b.title = "Connecté : " + ((data.session.user && data.session.user.email) || "compte"); b.onclick = () => deconnexion(); }
+    else { b.textContent = "Connexion"; b.onclick = connexion; }
     if (!mj) { b.classList.add("lc-flottant"); document.body.appendChild(b); }
     // Retour du lien magique : recharger une fois pour ouvrir les droits d'écriture.
     c.auth.onAuthStateChange((ev, s) => {
