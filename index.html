@@ -11,9 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
 <script src="blobs/index.js"></script>
+<script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
 <link rel="stylesheet" href="lorecraft-ergo.css">
+<link rel="stylesheet" href="lorecraft-ux.css">
 <title>Lorecraft</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -838,7 +840,7 @@ body.concentration .barre-ecriture:hover, body.concentration .barre-ecriture:foc
     <a href="#wiki" id="onglet-wiki" title="L'univers : ses articles">Wiki</a>
     <a href="#carte" id="onglet-carte" title="L'univers : sa géographie">Carte</a>
     <a href="#liens" id="onglet-liens" title="L'univers : les liens entre les articles">Liens</a>
-    <a href="#chronologie" id="onglet-chronologie" title="L'univers : son histoire">Lignes du temps</a>
+    <a href="#chronologie" id="onglet-chronologie" title="L'univers : son histoire">Chronologie</a>
     <span class="nav-sep" aria-hidden="true"></span>
     <span class="nav-groupe" aria-hidden="true">Écrire</span>
     <a href="#roman" id="onglet-roman" title="Écrire le livre dans cet univers">Roman</a>
@@ -860,6 +862,7 @@ body.concentration .barre-ecriture:hover, body.concentration .barre-ecriture:foc
   <button class="btn ecriture" id="regler-calendrier">Calendrier et ères</button>
 </div>
 <main>
+  <section class="vue" id="accueil" aria-label="Accueil"></section>
   <section class="vue" id="wiki" aria-label="Wiki">
     <div class="sommaire" id="sommaire" data-ferme="true">
       <input type="search" id="recherche-wiki" placeholder="Chercher un article" aria-label="Chercher un article">
@@ -1369,7 +1372,7 @@ const nomDe = id => ART[id] ? ART[id].nom : id;
 function lire(cle, defaut) { try { const v = localStorage.getItem(cle); return v ? JSON.parse(v) : defaut; } catch (e) { return defaut; } }
 function ecrire(cle, v) { try { localStorage.setItem(cle, JSON.stringify(v)); } catch (e) {} }
 let minuteurEtat;
-function etat(txt, erreur) { const e = $("#etat"); e.textContent = txt; e.classList.toggle("erreur", !!erreur); clearTimeout(minuteurEtat); if (txt && !erreur) minuteurEtat = setTimeout(() => e.textContent = "", 2500); }
+function etat(txt, erreur) { if (erreur && txt && window.LC_UI) LC_UI.toast(txt, { erreur: true }); const e = $("#etat"); e.textContent = txt; e.classList.toggle("erreur", !!erreur); clearTimeout(minuteurEtat); if (txt && !erreur) minuteurEtat = setTimeout(() => e.textContent = "", 2500); }
 function trouverArticle(texte) {
   const t = sansAccent(texte).trim();
   if (ART[t]) return t;
@@ -1730,12 +1733,22 @@ function formulaireArticle(a) {
 }
 async function supprimerArticle(id) {
   const avant = ART[id]; if (avant) await archiver(avant);
-  const ok = await sauver(() => db.collection(CH("articles")).doc(id).delete(), "Article supprimé");
+  const liensAvant = LIENS, chronoAvant = CHRONO, univAvant = uid;
+  const ok = await sauver(() => db.collection(CH("articles")).doc(id).delete(), "");
   if (!ok) return;
   if (LIENS.some(l => l.de === id || l.vers === id)) await ecrireLiens(LIENS.filter(l => l.de !== id && l.vers !== id));
   if (CHRONO.evenements.some(e => (e.refs || []).includes(id))) await ecrireChrono({ ...CHRONO, evenements: CHRONO.evenements.map(e => ({ ...e, refs: (e.refs || []).filter(r => r !== id) })) });
   if (avant) noterModif(id, avant.nom, "supprimé");
   location.hash = "#wiki";
+  if (avant && window.LC_UI) LC_UI.toast(`« ${avant.nom} » supprimé`, { action: "Annuler", onAction: async () => {
+    if (uid !== univAvant) return;
+    const { id: _i, ...data } = avant;
+    if (!(await sauver(() => db.collection(CH("articles")).doc(id).set(data), "Article restauré"))) return;
+    ART[id] = avant;
+    if (LIENS !== liensAvant) await ecrireLiens(liensAvant);
+    if (CHRONO !== chronoAvant) await ecrireChrono(chronoAvant);
+    noterModif(id, avant.nom, "restauré"); location.hash = "#a-" + id;
+  } });
 }
 $("#nouvel-article").onclick = () => { courant.article = null; $("#sommaire").dataset.ferme = "true"; formulaireArticle({}); };
 
@@ -2147,6 +2160,21 @@ let pts = [], P = {}, noeudsSvg = {}, lignesSvg = [];
 const svg = $("#svg"), monde = $("#monde"), gL = $("#liens-g"), gN = $("#noeuds-g");
 const catsMasquees = new Set(lire("lorecraft-cats-masquees", null) || (() => { const v = lire("lorecraft-cats", null); return v ? catIds.filter(c => !v.includes(c)) : []; })());
 const catVisible = c => !catsMasquees.has(c);
+// Liens « implicites » : [[mentions]] dans les textes et liens des fiches, en plus des liens tracés à la main.
+let IMPLICITES = [], DEG = {};
+let voirImplicites = lire("lorecraft-voir-implicites", true), voirOrphelins = lire("lorecraft-voir-orphelins", false);
+function calculerImplicites() {
+  const vus = new Set(LIENS.map(l => [l.de, l.vers].sort().join("|"))), out = [];
+  const ajouter = (a, b, rel) => { if (!b || !ART[b] || a === b) return; const k = [a, b].sort().join("|"); if (vus.has(k)) return; vus.add(k); out.push({ de: a, vers: b, rel, implicite: true }); };
+  Object.values(ART).forEach(a => {
+    [a.resume, a.corps].filter(Boolean).join("\n").replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, (m, cible) => { ajouter(a.id, trouverArticle(cible), "mentionne"); return m; });
+    modeleDe(a.cat).forEach(m => { const v = (a.champs || {})[m.id]; if (m.type === "article") ajouter(a.id, v, m.label); if (m.type === "articles") (v || []).forEach(x => ajouter(a.id, x, m.label)); });
+  });
+  return out;
+}
+const tousLiens = () => voirImplicites ? LIENS.concat(IMPLICITES) : LIENS;
+const voisinsTous = id => tousLiens().flatMap(l => l.de === id ? [l.vers] : l.vers === id ? [l.de] : []);
+const orphelins = () => Object.values(ART).filter(a => !DEG[a.id]).sort((x, y) => x.nom.localeCompare(y.nom, "fr"));
 function disposer() {
   const anciens = P;
   const ids = Object.keys(ART);
@@ -2156,7 +2184,7 @@ function disposer() {
     return { id, x: W / 2 + Math.cos(a) * 280 + Math.sin(i * 12.9898) * 60, y: H / 2 + Math.sin(a) * 240 + Math.cos(i * 78.233) * 60, vx: 0, vy: 0 };
   });
   P = Object.fromEntries(pts.map(p => [p.id, p]));
-  const aretes = LIENS.filter(l => P[l.de] && P[l.vers]);
+  const aretes = tousLiens().filter(l => P[l.de] && P[l.vers]);
   const iters = Object.keys(anciens).length ? 150 : 500;
   for (let it = 0; it < iters; it++) {
     const k = 1 - it / iters;
@@ -2169,10 +2197,11 @@ function disposer() {
   }
 }
 function construireGraphe() {
+  IMPLICITES = calculerImplicites();
   disposer();
   gL.innerHTML = ""; gN.innerHTML = ""; noeudsSvg = {};
-  const deg = {}; LIENS.forEach(l => { deg[l.de] = (deg[l.de] || 0) + 1; deg[l.vers] = (deg[l.vers] || 0) + 1; });
-  lignesSvg = LIENS.filter(l => P[l.de] && P[l.vers]).map(l => el("line", { class: "lien", "data-a": l.de, "data-b": l.vers }, gL));
+  const deg = {}; tousLiens().filter(l => ART[l.de] && ART[l.vers]).forEach(l => { deg[l.de] = (deg[l.de] || 0) + 1; deg[l.vers] = (deg[l.vers] || 0) + 1; }); DEG = deg;
+  lignesSvg = tousLiens().filter(l => P[l.de] && P[l.vers]).map(l => el("line", { class: "lien" + (l.implicite ? " implicite" : ""), "data-a": l.de, "data-b": l.vers }, gL));
   pts.forEach(p => {
     const a = ART[p.id];
     const g = el("g", { class: "noeud", tabindex: "0", role: "button", "aria-label": a.nom, "data-id": p.id }, gN);
@@ -2183,8 +2212,61 @@ function construireGraphe() {
     g.addEventListener("pointerdown", ev => { ev.stopPropagation(); tire = { id: p.id, x0: ev.clientX, y0: ev.clientY }; glisse = false; svg.setPointerCapture(ev.pointerId); });
     noeudsSvg[p.id] = g;
   });
-  dessiner(); filtrer();
+  dessiner(); filtrer(); construireOptionsLiens();
   if (choisi && ART[choisi]) surligner(choisi);
+}
+function construireOptionsLiens() {
+  const o = $("#outils-liens"); if (!o) return;
+  let z = o.querySelector(".lc-options-liens");
+  if (!z) { z = el("div", { class: "lc-options-liens" }); o.appendChild(z); }
+  z.innerHTML = "";
+  const b1 = el("button", { class: "puce", type: "button", "aria-pressed": String(voirImplicites), title: "Les [[mentions]] dans les textes et les liens des fiches, en pointillé" }, z);
+  b1.textContent = "Liens dans les textes";
+  b1.onclick = () => { voirImplicites = !voirImplicites; ecrire("lorecraft-voir-implicites", voirImplicites); recadre = false; construireGraphe(); recadrer(); };
+  const n = orphelins().length;
+  if (n) {
+    const b2 = el("button", { class: "puce", type: "button", "aria-pressed": String(voirOrphelins), title: "Afficher aussi les articles qui n'ont encore aucun lien" }, z);
+    b2.textContent = `Afficher les ${n} sans lien`;
+    b2.onclick = () => { voirOrphelins = !voirOrphelins; ecrire("lorecraft-voir-orphelins", voirOrphelins); filtrer(); construireOptionsLiens(); recadrer(); };
+    const b3 = el("button", { class: "btn mini", type: "button", text: "Suggestions de liens" }, z);
+    b3.onclick = panneauOrphelins;
+  }
+}
+// Articles sans lien : propose les articles dont le nom apparaît dans le texte (ou l'inverse).
+function suggestionsPour(a) {
+  const txt = sansAccent([a.resume, a.corps].filter(Boolean).join(" "));
+  const nomA = sansAccent(a.nom);
+  const out = [];
+  Object.values(ART).forEach(b => {
+    if (b.id === a.id || !b.nom || b.nom.length < 3) return;
+    const nomB = sansAccent(b.nom);
+    const re = s => new RegExp("(^|[^a-z0-9])" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z0-9]|$)");
+    if (re(nomB).test(txt) || (nomA.length >= 3 && re(nomA).test(sansAccent([b.resume, b.corps].filter(Boolean).join(" "))))) out.push(b);
+  });
+  return out.slice(0, 6);
+}
+function panneauOrphelins() {
+  const l = orphelins();
+  enteteP("#8e9bb5", "Articles sans lien");
+  el("h2", { text: `${l.length} article${l.length > 1 ? "s" : ""} sans lien` }, panneau);
+  el("p", { class: "aide", text: peutEcrire ? "Relie-les en un toucher : on te propose les articles dont le nom apparaît dans leur texte." : "Ces articles ne sont reliés à aucun autre." }, panneau);
+  const ul = el("ul", { class: "liste-liens lc-orphelins" }, panneau);
+  l.forEach(a => {
+    const li = el("li", {}, ul);
+    el("i", { class: "pastille", style: `background:${couleurCat(a.cat)}` }, li);
+    const d = el("div", { style: "min-width:0;flex:1" }, li);
+    el("span", { html: lienArt(a.id) }, d);
+    if (!peutEcrire) return;
+    const sg = suggestionsPour(a);
+    const r = el("div", { class: "puces", style: "margin-top:4px" }, d);
+    if (!sg.length) el("span", { class: "aide", text: "Aucune suggestion : ajoute un lien depuis l'article." }, r);
+    sg.forEach(b => {
+      const x = el("button", { class: "puce", type: "button", title: "Relier " + a.nom + " et " + b.nom }, r);
+      el("i", { style: `background:${couleurCat(b.cat)}` }, x); x.appendChild(document.createTextNode("+ " + b.nom));
+      x.onclick = async () => { x.disabled = true; if (await ecrireLiens([...LIENS, { de: a.id, vers: b.id, rel: "lié à" }])) { li.classList.add("relie"); x.textContent = "✓ " + b.nom; } };
+    });
+  });
+  panneau.hidden = false;
 }
 function dessiner() {
   lignesSvg.forEach(l => { const a = P[l.dataset.a], b = P[l.dataset.b]; l.setAttribute("x1", a.x); l.setAttribute("y1", a.y); l.setAttribute("x2", b.x); l.setAttribute("y2", b.y); });
@@ -2240,7 +2322,8 @@ function construireFiltresCat() {
   });
 }
 function filtrer() {
-  pts.forEach(p => { noeudsSvg[p.id].style.display = catVisible(ART[p.id].cat) ? "" : "none"; });
+  const aucunLien = !Object.keys(DEG).length;
+  pts.forEach(p => { noeudsSvg[p.id].style.display = catVisible(ART[p.id].cat) && (voirOrphelins || aucunLien || DEG[p.id] || p.id === choisi) ? "" : "none"; });
   lignesSvg.forEach(l => { l.style.display = ART[l.dataset.a] && ART[l.dataset.b] && catVisible(ART[l.dataset.a].cat) && catVisible(ART[l.dataset.b].cat) ? "" : "none"; });
 }
 $("#recherche-graphe").addEventListener("input", ev => {
@@ -2249,7 +2332,7 @@ $("#recherche-graphe").addEventListener("input", ev => {
 });
 let choisi = null;
 function surligner(id) {
-  const proches = new Set(id ? [id, ...voisinsDe(id).map(v => v.autre)] : []);
+  const proches = new Set(id ? [id, ...voisinsTous(id)] : []);
   pts.forEach(p => { const g = noeudsSvg[p.id]; g.classList.toggle("estompe", !!id && !proches.has(p.id)); g.classList.toggle("choisi", p.id === id); });
   lignesSvg.forEach(l => { const vif = id && (l.dataset.a === id || l.dataset.b === id); l.classList.toggle("vif", !!vif); l.classList.toggle("estompe", !!id && !vif); });
 }
@@ -2317,14 +2400,16 @@ window.matchMedia("(max-width: 700px)").addEventListener("change", () => { try {
 function construireGrille() {
   const g = $("#grille"); g.innerHTML = "";
   const lignes = CHRONO.lignes.filter(l => !lignesMasquees.has(l.id));
-  g.classList.toggle("en-liste", ecranEtroit());
-  if (ecranEtroit()) {
+  const enListe = ecranEtroit() || vueChrono === "frise";
+  g.classList.toggle("en-liste", enListe);
+  if (enListe) {
     // Sur téléphone : une ère après l'autre, les événements des lignes visibles en liste.
     g.style.gridTemplateColumns = "minmax(0, 1fr)";
     CHRONO.eres.forEach(e => {
       const evs = CHRONO.evenements.filter(v => v.ere === e.id && lignes.some(l => l.id === v.ligne)).sort((a, b) => cleDate(a.date) - cleDate(b.date));
-      const d = el("div", { class: "tete" + (e.faille ? " faille" : "") }, g);
-      d.appendChild(document.createTextNode(e.nom)); el("small", { text: e.n }, d);
+      const d = el("div", { class: "tete" + (e.faille ? " faille" : "") + (evs.length ? "" : " vide") }, g);
+      d.appendChild(document.createTextNode(e.nom)); el("small", { text: e.n + (evs.length ? ` · ${evs.length} événement${evs.length > 1 ? "s" : ""}` : " · aucun événement") }, d);
+      if (!evs.length) return;
       if (e.article && ART[e.article]) d.onclick = () => { location.hash = "#a-" + e.article; };
       const c = el("div", { class: "cellule" }, g);
       evs.forEach(v => {
@@ -2445,7 +2530,7 @@ const calDefaut = () => ({
   lunes: [uid === UNIV_DEFAUT.id ? { nom: "Luno", cycle: 30, decalage: 0, couleur: "#a9c6ff" } : { nom: "Lune", cycle: 28, decalage: 0, couleur: "#a9c6ff" }]
 });
 let CAL = calDefaut();
-let vueChrono = lire("lorecraft-vue-chrono", "grille"), calEre = null, calAn = null;
+let vueChrono = lire("lorecraft-vue-chrono", "frise"), calEre = null, calAn = null;
 const modulo = (a, n) => ((a % n) + n) % n;
 const joursAn = () => CAL.mois.reduce((n, m) => n + (+m.jours || 0), 0) || 1;
 const nomMois = i => (CAL.mois[i - 1] || {}).nom || "";
@@ -2467,7 +2552,7 @@ function lunesDu(i) {
 const ecrireCal = c => sauver(() => db.doc(CH("config/calendrier")).set(c), "Calendrier enregistré");
 function basculeChrono() {
   const b = $("#bascule-chrono"); b.innerHTML = "";
-  [["grille", "Grille"], ["calendrier", "Calendrier"]].forEach(([k, t]) => { const x = el("button", { class: "puce", type: "button", "aria-pressed": String(vueChrono === k), text: t }, b); x.onclick = () => { vueChrono = k; ecrire("lorecraft-vue-chrono", k); basculeChrono(); construireGrille(); }; });
+  [["frise", "Frise"], ["grille", "Grille"], ["calendrier", "Calendrier"]].forEach(([k, t]) => { const x = el("button", { class: "puce", type: "button", "aria-pressed": String(vueChrono === k), text: t }, b); x.onclick = () => { vueChrono = k; ecrire("lorecraft-vue-chrono", k); basculeChrono(); construireGrille(); }; });
 }
 function construireCalendrier() {
   const c = $("#calendrier"); c.innerHTML = "";
@@ -2607,8 +2692,9 @@ const courant = { vue: "wiki", article: null };
 let recadre = false;
 function router() {
   if (!ADMIN) peutEcrire = false;
-  const h = location.hash || "#wiki";
+  const h = location.hash || "#accueil";
   let vueId = "wiki"; courant.article = null;
+  if (h === "#accueil") vueId = "accueil";
   if (h === "#liens") vueId = "liens";
   else if (h === "#chronologie") vueId = "chronologie";
   else if (h === "#jdr") vueId = "jdr";
@@ -2617,6 +2703,7 @@ function router() {
   else if (h === "#joueurs" || h === "#tele" || h === "#joueur" || h.startsWith("#perso")) vueId = "joueurs";
   else if (h.startsWith("#a-")) courant.article = h.slice(3);
   courant.vue = vueId;
+  $("#accueil").classList.toggle("active", vueId === "accueil");
   $("#wiki").classList.toggle("active", vueId === "wiki");
   $("#graphe").classList.toggle("active", vueId === "liens");
   $("#chrono").classList.toggle("active", vueId === "chronologie");
@@ -2631,6 +2718,7 @@ function router() {
   $("#outils-liens").hidden = vueId !== "liens";
   $("#outils-chrono").hidden = vueId !== "chronologie";
   ["wiki", "roman", "carte", "liens", "chronologie", "jdr"].forEach(v => { const o = $("#onglet-" + v); if (v === vueId || (v === "jdr" && vueId === "joueurs")) o.setAttribute("aria-current", "page"); else o.removeAttribute("aria-current"); });
+  if (vueId === "accueil") { panneau.hidden = true; if (window.LC_UX) LC_UX.accueil(); }
   if (vueId === "wiki") { panneau.hidden = true; afficherWiki(); }
   if (vueId === "jdr") { panneau.hidden = true; if (window.JDR) JDR.afficher(); }
   if (vueId === "roman") { panneau.hidden = true; if (window.ROMAN) ROMAN.afficher(); }
@@ -2656,6 +2744,7 @@ function rafraichir(quoi) {
   // ne pas écraser un formulaire en cours d'édition
   if (courant.vue === "wiki" && !document.querySelector("#page form.formulaire, #page .page-outil")) afficherWiki();
   if (courant.vue === "wiki" && quoi === "articles") construireSommaire();
+  if (courant.vue === "accueil" && window.LC_UX) LC_UX.accueil();
 }
 function messagePage(titre, texte) { const p = $("#page"); p.innerHTML = ""; el("div", { class: "message", html: `<h2>${esc(titre)}</h2><p>${esc(texte)}</p>` }, p); }
 async function demarrer() {
@@ -2670,7 +2759,7 @@ async function demarrer() {
   // ADMIN : tous les droits. Les autres comptes connectés ont les droits de DM sur leurs campagnes seulement.
   ADMIN = peutEcrire;
   try { if (window.LORECRAFT && LORECRAFT.session) { CONNECTE = !!(await LORECRAFT.session()); if (CONNECTE) await LORECRAFT.roles(); } } catch (e) {}
-  if (!peutEcrire && !CONNECTE && (!location.hash || location.hash === "#wiki" || location.hash === "#jdr")) { location.hash = "#joueur"; }
+  if (!peutEcrire && !CONNECTE && (!location.hash || location.hash === "#accueil" || location.hash === "#wiki" || location.hash === "#jdr")) { location.hash = "#joueur"; }
   const minuteur = setTimeout(() => { if (!charge.articles) { messagePage("Données inaccessibles pour l'instant", "Vérifie ta connexion ; la page se mettra à jour d'elle-même."); etat("Données inaccessibles", true); } }, 10000);
   const erreur = e => { etat(e && e.code === "revoked" ? "Accès retiré." : "Connexion aux données interrompue.", true); };
   if (window.JDR) JDR.pret();
@@ -2740,10 +2829,10 @@ demarrer();
 <script>
 // ---------- JEU DE RÔLE (D&D 5e) ----------
 (function () {
-const ONGLETS = [["apercu", "Aperçu"], ["presentation", "Présentation"], ["scenes", "Scènes"], ["pnj", "PNJ et monstres"], ["rencontres", "Rencontres"], ["sorts", "Sorts"], ["regles", "Règles"], ["quetes", "Quêtes"], ["boutiques", "Boutiques"], ["generateurs", "Générateurs"], ["ambiance", "Ambiance"], ["campagne", "Campagne"], ["pj", "Personnages"], ["inventaire", "Inventaire"], ["table", "▶ Table"], ["plateau", "Plateau"], ["des", "Dés"], ["journal", "Journal"]];
+const ONGLETS = [["apercu", "Aperçu"], ["presentation", "Présentation"], ["scenes", "Scènes"], ["pnj", "PNJ et monstres"], ["rencontres", "Rencontres"], ["sorts", "Sorts"], ["regles", "Règles"], ["quetes", "Quêtes"], ["boutiques", "Boutiques"], ["generateurs", "Générateurs"], ["ambiance", "Ambiance"], ["campagne", "Vue d'ensemble"], ["pj", "Personnages"], ["inventaire", "Inventaire"], ["table", "▶ Table"], ["plateau", "Plateau"], ["des", "Dés"], ["journal", "Journal"]];
 const ONGLETS_CAMPAGNE = ["campagne", "pj", "inventaire", "table", "plateau", "journal"];
-const MODES = [["preparer", "Préparer", "avant la séance"], ["jouer", "Jouer", "pendant la séance"], ["suivi", "Suivi", "après la séance"]];
-const ONGLETS_MODE = { preparer: ["apercu", "scenes", "pnj", "rencontres", "sorts", "regles", "quetes", "boutiques", "presentation", "generateurs"], jouer: ["table", "plateau", "ambiance"], suivi: ["campagne", "pj", "inventaire", "journal"] };
+const MODES = [["preparer", "Préparer", "avant la séance"], ["jouer", "Jouer", "pendant la séance"], ["suivi", "Campagne", "après la séance"]];
+const ONGLETS_MODE = { preparer: ["apercu", "scenes", "pnj", "rencontres", "quetes", "boutiques", "presentation", "generateurs"], jouer: ["table", "plateau", "ambiance"], suivi: ["campagne", "pj", "inventaire", "journal"] };
 const grandEcran = () => !ECRAN_CLASSIQUE;
 let MJ_ONGLET = "scene";
 const modeDe = o => Object.keys(ONGLETS_MODE).find(m => ONGLETS_MODE[m].includes(o)) || "preparer";
@@ -3060,32 +3149,38 @@ function afficher() {
   }
   const barre = el("div", { class: "jdr-barre" }, racine);
   if (hs.length) {
-    const s = el("select", { "aria-label": "Histoire" }, barre);
+    // Histoire › campagne : un seul repère, deux choix.
+    const ctx = el("div", { class: "lc-contexte" }, barre);
+    const s = el("select", { "aria-label": "Histoire", title: "Histoire" }, ctx);
     hs.forEach(h => { const o = el("option", { value: h.id, text: h.titre || "Sans titre" }, s); if (h.id === hid) o.selected = true; });
-    s.onchange = () => choisirHistoire(s.value);
-    const h = hist(); if (h && h.statut) el("span", { class: "badge", style: "margin-left:0", text: STATUTS[h.statut] || h.statut }, barre);
+    if (peutEcrire) el("option", { value: "__nouvelle", text: "+ Nouvelle histoire…" }, s);
+    s.onchange = () => { if (s.value === "__nouvelle") { s.value = hid || ""; nouvelleHistoire(); return; } choisirHistoire(s.value); };
+    const h = hist();
     if (h) {
+      el("span", { class: "lc-contexte-sep", text: "›", "aria-hidden": "true" }, ctx);
       const cs = campagnes();
-      el("span", { class: "aide", text: "Campagne", style: "margin:0 0 0 8px" }, barre);
-      const sc = el("select", { "aria-label": "Campagne" }, barre);
+      const sc = el("select", { "aria-label": "Campagne", title: "Campagne" }, ctx);
       if (!cs.length) el("option", { value: "", text: "Aucune campagne" }, sc);
       cs.forEach(x => { const o = el("option", { value: x.id, text: nomCampagne(x), title: x.nom || "" }, sc); if (x.id === cid) o.selected = true; });
       if (ADMIN || CONNECTE) el("option", { value: "__nouvelle", text: "+ Nouvelle campagne…" }, sc);
       sc.onchange = () => { if (sc.value === "__nouvelle") { sc.value = cid || ""; nouvelleCampagne(); return; } if (sc.value && sc.value !== cid) choisirCampagne(sc.value); };
+      if (h.statut) el("span", { class: "badge", style: "margin-left:0", text: STATUTS[h.statut] || h.statut }, barre);
     }
-  }
-  if (Object.keys(PISTES).length) bouton(barre, "🔊 Arrêter l'ambiance", () => { toutArreter(); afficher(); }, "btn mini").style.marginLeft = "auto";
-  bouton(barre, "+ Nouvelle histoire", () => { edition = { type: "histoire", id: null, data: { niveau: 1, joueurs: 4, statut: "prep" } }; afficher(); }, "btn ecriture").style.marginLeft = "auto";
+  } else bouton(barre, "+ Nouvelle histoire", nouvelleHistoire, "btn ecriture");
+  if (Object.keys(PISTES).length) bouton(barre, "🔊 Arrêter l'ambiance", () => { toutArreter(); afficher(); }, "btn mini");
   const creation = edition && edition.type === "histoire" && !edition.id;
   if (hs.length && !creation) {
     const m = modeDe(onglet);
-    const mb = el("nav", { class: "modes-jdr", "aria-label": "Moment de la partie" }, racine);
-    MODES.forEach(([id, lab, aide]) => { const b = bouton(mb, "", () => allerMode(id), "mode-btn"); const bt = el("b", {}, b); el("span", { class: "ico ico-" + id, "aria-hidden": "true" }, bt); bt.appendChild(document.createTextNode(tr(lab))); el("small", { text: aide }, b); if (id === m) b.setAttribute("aria-current", "page"); });
+    const mb = el("nav", { class: "modes-jdr", "aria-label": "Moment de la partie" }, barre);
+    MODES.forEach(([id, lab, aide]) => { const b = bouton(mb, "", () => allerMode(id), "mode-btn"); b.title = tr(lab) + " : " + aide; const bt = el("b", {}, b); el("span", { class: "ico ico-" + id, "aria-hidden": "true" }, bt); bt.appendChild(document.createTextNode(tr(lab))); el("small", { text: aide }, b); if (id === m) b.setAttribute("aria-current", "page"); });
     const so = el("nav", { class: "sous-onglets", "aria-label": "Sections" }, racine);
     ongletsMode(m).forEach(([id, lab]) => {
+      if (m === "preparer" && (id === "scenes" || id === "presentation")) el("span", { class: "sep", "aria-hidden": "true" }, so);
       const b = bouton(so, lab, () => aller(id), "");
       if (id === onglet) b.setAttribute("aria-current", "page");
     });
+    const ref = bouton(so, "📖 Référence", () => { if (window.LC_UX) LC_UX.reference(); }, "lc-ref-btn");
+    ref.title = "Sorts et règles, sans quitter la page";
     if (onglet === "table" && !ECRAN_CLASSIQUE && MENU_MJ) bouton(so, "⤒ Masquer les menus", () => { MENU_MJ = false; afficher(); }, "btn mini").style.marginLeft = "auto";
   }
   const c = el("div", { class: "jdr-page", id: "jdr-contenu" }, racine);
@@ -3115,6 +3210,14 @@ function afficher() {
   const cle = [hid, cid, onglet, vueEl, edition ? edition.type + edition.id : ""].join("|");
   if (cle === cleVue) c.scrollTop = defil; cleVue = cle;
   appliquerDroits();
+}
+function nouvelleHistoire() { edition = { type: "histoire", id: null, data: { niveau: 1, joueurs: 4, statut: "prep" } }; afficher(); }
+function nouvelElement(type) {
+  const h = hist() || {};
+  if (type === "campagne") { nouvelleCampagne(); return; }
+  onglet = ({ scene: "scenes", pnj: "pnj", rencontre: "rencontres", quete: "quetes", boutique: "boutiques", pj: "pj" })[type] || onglet; ecrire("lorecraft-jdr-onglet", onglet);
+  edition = { type, id: null, data: type === "scene" ? { ordre: elementsDe("scene").length + 1 } : type === "pj" ? { niveau: h.niveau || 1 } : {} };
+  afficher();
 }
 function accueilVide(c) {
   el("h1", { text: "Jeu de rôle" }, c);
@@ -3169,8 +3272,11 @@ function campagneVue(c) {
   el("p", { class: "trad", text: [STATUTS[k.statut] || "", joueursDe(k).length ? k.nom : "", k.groupe].filter(Boolean).join(" · ") }, c);
   const sc = EL[T.scene];
   const cartes = el("div", { class: "cartes", style: "margin-top:12px" }, c);
-  [["pj", Object.keys(PJ).length, "personnages"], ["table", sc ? sc.ordre ?? "·" : "–", sc ? "scène en cours : " + sc.titre : "aucune scène en cours"], ["journal", (T.journal || []).length, "entrées au journal"]].forEach(([o, n, lab]) => {
-    const a = bouton(cartes, "", () => aller(o), "carte"); a.style.textAlign = "left"; a.style.cursor = "pointer";
+  const nbPj = Object.keys(PJ).length, nbJ = (T.journal || []).length;
+  [["table", sc ? sc.titre || "Sans titre" : "Aucune", sc ? "scène en cours · ▶ Jouer" : "scène en cours", true],
+   ["pj", nbPj || "Aucun", nbPj ? `personnage${nbPj > 1 ? "s" : ""}` : "personnage : invite tes joueurs ci-dessous"],
+   ["journal", nbJ || "Vide", nbJ ? `entrée${nbJ > 1 ? "s" : ""} au journal` : "journal de séance"]].forEach(([o, n, lab, texte]) => {
+    const a = bouton(cartes, "", () => aller(o), "carte" + (texte ? " carte-texte" : "")); a.style.textAlign = "left"; a.style.cursor = "pointer";
     el("b", { text: n }, a); el("span", { text: lab }, a);
   });
   if (k.notes) { el("h2", { text: "Notes de campagne" }, c); el("div", { class: "corps", html: md(k.notes) }, c); }
@@ -3218,11 +3324,21 @@ function apercu(c) {
   el("h1", { text: h.titre || "Sans titre" }, c);
   el("p", { class: "trad", text: [`Niveau ${h.niveau || 1}`, `${h.joueurs || 4} joueurs`, h.ton].filter(Boolean).join(" · ") }, c);
   if (peutEcrire) {
+    const nbS = elementsDe("scene").length, nbP = elementsDe("pnj").length, nbR = elementsDe("rencontre").length;
     const rapide = el("div", { class: "barre raccourcis-jdr" }, c);
     if (camp()) bouton(rapide, "▶ Reprendre la partie", () => aller("table"), "btn or");
+    else if (!nbS) bouton(rapide, "+ Ajouter la première scène", () => nouvelElement("scene"), "btn or");
     else bouton(rapide, "▶ Créer une campagne pour jouer", () => aller("campagne"), "btn or");
-    bouton(rapide, "Scènes", () => aller("scenes"));
-    bouton(rapide, "Rencontres", () => aller("rencontres"));
+    if (nbS) bouton(rapide, "Scènes", () => aller("scenes"));
+    if (nbR) bouton(rapide, "Rencontres", () => aller("rencontres"));
+    if (!camp() && (!nbS || !nbP || !nbR)) {
+      const etapes = el("ol", { class: "lc-etapes" }, c);
+      [["scene", nbS, "Découpe l'histoire en scènes", "+ Scène"], ["pnj", nbP, "Crée les PNJ et les monstres", "+ PNJ ou monstre"], ["rencontre", nbR, "Prépare les rencontres (combats équilibrés)", "+ Rencontre"], ["campagne", campagnes().length, "Crée une campagne pour ton groupe et invite tes joueurs", "Créer la campagne"]].forEach(([t, n, txt, lab]) => {
+        const li = el("li", { class: n ? "fait" : "" }, etapes);
+        el("span", { text: (n ? "✓ " : "") + txt }, li);
+        if (!n) bouton(li, lab, () => nouvelElement(t), "btn mini");
+      });
+    }
   }
   if (h.pitch) el("div", { class: "corps resume", html: md(h.pitch) }, c);
   const cartes = el("div", { class: "cartes", style: "margin-top:16px" }, c);
@@ -3427,7 +3543,11 @@ function formulaire(c) {
     const sup = bouton(r, "Supprimer", async () => {
       if (sup.dataset.confirme !== "1") { sup.dataset.confirme = "1"; sup.textContent = "Confirmer la suppression"; return; }
       const chemin = type === "pj" ? `jdr/${hid}/campagnes/${cid}/pj/${id}` : `jdr/${hid}/elements/${id}`;
-      if (await sauver(() => db.doc(CH(chemin)).delete(), "Supprimé")) { delete EL[id]; delete PJ[id]; edition = null; vueEl = null; afficher(); }
+      const avantSup = type === "pj" ? PJ[id] : EL[id];
+      if (await sauver(() => db.doc(CH(chemin)).delete(), "")) {
+        delete EL[id]; delete PJ[id]; edition = null; vueEl = null; afficher();
+        if (avantSup && window.LC_UI) { const { id: _i, ...data } = avantSup; const h0 = hid; LC_UI.toast(`« ${nomEl(avantSup)} » supprimé`, { action: "Annuler", onAction: async () => { if (hid !== h0) return; if (await sauver(() => db.doc(CH(chemin)).set(data), "Restauré")) { if (type === "pj") PJ[id] = avantSup; else EL[id] = avantSup; afficher(); } } }); }
+      }
     }, "btn danger"); sup.style.marginLeft = "auto";
   }
   if (id && type === "histoire") {
@@ -3481,7 +3601,7 @@ function liste(c, type) {
   }, "btn or ecriture");
   aideRepliable(c, aide);
   const items = type === "pj" ? pjs() : elementsDe(type);
-  if (!items.length) { el("p", { class: "aide", text: "Rien pour l'instant." }, c); return; }
+  if (!items.length) { const v = el("div", { class: "message lc-vide" }, c); el("p", { text: "Rien pour l'instant." }, v); if (peutEcrire) bouton(v, nouveau, () => nouvelElement(type), "btn or"); return; }
   const g = el("div", { class: "fiches" }, c);
   items.forEach(e => {
     let rangee = g;
@@ -3785,7 +3905,9 @@ function vueTel(r) {
   suivrePartie();
   const h = hist(), k = camp();
   const tete = el("div", { class: "tel-tete" }, r);
-  el("span", { class: "tel-titre", text: (h && h.titre) || "Lorecraft" }, tete);
+  const tt = el("span", { class: "tel-titre" }, tete);
+  el("small", { class: "tel-sur-titre", text: h && k ? "Partie en cours" : "Lorecraft" }, tt);
+  tt.appendChild(document.createTextNode((h && h.titre) || "Lorecraft"));
   const pjsL = pjs();
   if (!TEL_PJ && window.LC_PERSO && LC_PERSO.code()) { const mien = pjsL.find(p => p.creePar === "joueur" && p.id === lire("lorecraft-tel-pj", "")); if (mien) TEL_PJ = mien.id; }
   if (pjsL.length) {
@@ -3795,6 +3917,13 @@ function vueTel(r) {
     s.onchange = () => { TEL_PJ = s.value; ecrire("lorecraft-tel-pj", TEL_PJ); vueJoueurs(); };
   }
   const corps = el("div", { class: "tel-corps" }, r);
+  if (h && k && !lire("lorecraft-bienvenue-vue", false)) {
+    const bv = el("div", { class: "lc-bienvenue" }, corps);
+    el("b", { text: "Bienvenue à la table !" }, bv);
+    el("p", { text: "Tu suis « " + (h.titre || "la partie") + " » en direct. Scène : ce que montre le MJ. Combat : l'ordre des tours. Savoir : ce que le groupe a découvert. Perso : ton personnage et tes jets." }, bv);
+    const ok = el("button", { class: "btn mini", type: "button", text: "Compris" }, bv);
+    ok.onclick = () => { ecrire("lorecraft-bienvenue-vue", true); bv.remove(); };
+  }
   if (!h || !k) {
     const m = el("div", { class: "message", html: "<h2>Pas encore de partie</h2><p>Le MJ n'a pas encore lancé la partie. Cette page se mettra à jour toute seule. En attendant, explore l'univers.</p>" }, corps);
     const r2 = el("div", { class: "barre", style: "justify-content:center" }, m);
@@ -3914,7 +4043,7 @@ function table(c) {
   tableInit(c);
 }
 let MENU_MJ = false, FICHE_OUVERTE = false, VJ_SAVOIR = false, HIST_T = [], ANNULE_T = false, CONNU_Q = "";
-let FICHE_MJ = null, DEFIL_MJ = {}, ECRAN_CLASSIQUE = lire("lorecraft-ecran-classique", false);
+let FICHE_MJ = null, DEFIL_MJ = {}, ECRAN_CLASSIQUE = false; // une seule disposition pour « Jouer » : l'écran du MJ
 function tableInit(c, ecran) {
   const cs = T.combattants || [];
   const t = el("div", { class: "barre", style: ecran ? "margin-top:0" : "margin-top:28px" }, c);
@@ -4329,8 +4458,7 @@ function mjOutils(c) {
     carteFixe(c, "46vh");
     [["tele", 0], ["savoir", 0], ["quetes", 0], ["ambiance", 0]].forEach(([k, ouvert]) => blocPli(c, k, ouvert, true));
     const bas = el("p", { class: "aide", style: "margin-top:16px" }, c);
-    bas.appendChild(document.createTextNode("Raccourcis : N = tour suivant, B = tour précédent, Ctrl+Z = annuler. "));
-    bouton(bas, "Revenir à l'affichage classique", () => { ECRAN_CLASSIQUE = true; ecrire("lorecraft-ecran-classique", true); afficher(); }, "lnk");
+    bas.appendChild(document.createTextNode("Raccourcis : N = tour suivant, B = tour précédent, Ctrl+Z = annuler."));
     return;
   }
   mjOutilsNormal(c, combat);
@@ -4354,8 +4482,7 @@ function mjOutilsNormal(c, combat) {
     fn(el("div", { class: "mj-pli-corps" }, d));
   });
   const bas = el("p", { class: "aide", style: "margin-top:16px" }, c);
-  bas.appendChild(document.createTextNode("Raccourcis : N = tour suivant, B = tour précédent, Ctrl+Z = annuler. "));
-  bouton(bas, "Revenir à l'affichage classique", () => { ECRAN_CLASSIQUE = true; ecrire("lorecraft-ecran-classique", true); afficher(); }, "lnk");
+  bas.appendChild(document.createTextNode("Raccourcis : N = tour suivant, B = tour précédent, Ctrl+Z = annuler."));
 }
 document.addEventListener("keydown", e => {
   if (courant.vue !== "jdr" || onglet !== "table" || !document.querySelector(".ecran-mj")) return;
@@ -4428,7 +4555,7 @@ function journal(c) {
     const r = el("div", { class: "journal-entree" }, boite);
     el("time", { text: heure(x.t) }, r);
     el("div", { class: "corps", style: "flex:1;margin-top:-10px", html: md(x.texte) }, r);
-    bouton(r, "×", () => ecrireT({ ...T, journal: j.filter((_, k) => k !== x.i) }), "btn mini ecriture").setAttribute("aria-label", "Supprimer l'entrée");
+    bouton(r, "×", () => { const avantJ = T.journal || []; ecrireT({ ...T, journal: j.filter((_, k) => k !== x.i) }); if (window.LC_UI) LC_UI.toast("Entrée du journal supprimée", { action: "Annuler", onAction: () => ecrireT({ ...T, journal: avantJ }) }); }, "btn mini ecriture").setAttribute("aria-label", "Supprimer l'entrée");
   });
 }
 
@@ -5692,7 +5819,11 @@ Object.assign(DICT_EN, {
   "Présentation rédigée par Claude": "Presentation written by Claude", "Claude n'a pas proposé de diapositives.": "Claude didn't suggest any slides.", "À vous de jouer": "Your turn to play", "Notre aventure": "Our adventure"
 });
 
-window.JDR = { afficher: () => afficher(), pret, changerUnivers, afficherJoueurs: () => vueJoueurs(), nbDiapos: () => diapos().length, presenter: () => ouvrirPres(0), preparerPresentation: () => { onglet = "presentation"; ecrire("lorecraft-jdr-onglet", "presentation"); vueEl = null; edition = null; location.hash = "#jdr"; } };
+window.JDR = { etat: () => ({ H, hid, cid, EL, PJ, T, onglet, campagnes: campagnes(), camp: camp(), hist: hist(), nomEl }),
+  ouvrir: id => { const x = EL[id] || PJ[id]; if (!x) return; const t = PJ[id] ? "pj" : x.type; onglet = ({ scene: "scenes", pnj: "pnj", rencontre: "rencontres", quete: "quetes", boutique: "boutiques", pj: "pj" })[t] || onglet; edition = null; vueEl = id; if (location.hash !== "#jdr") location.hash = "#jdr"; else afficher(); },
+  allerA: o => { if (location.hash !== "#jdr") { onglet = o; ecrire("lorecraft-jdr-onglet", o); vueEl = null; edition = null; location.hash = "#jdr"; } else aller(o); },
+  choisirHistoire: id => choisirHistoire(id), nouveau: t => { if (location.hash !== "#jdr") location.hash = "#jdr"; setTimeout(() => nouvelElement(t), 0); },
+  afficher: () => afficher(), pret, changerUnivers, afficherJoueurs: () => vueJoueurs(), nbDiapos: () => diapos().length, presenter: () => ouvrirPres(0), preparerPresentation: () => { onglet = "presentation"; ecrire("lorecraft-jdr-onglet", "presentation"); vueEl = null; edition = null; location.hash = "#jdr"; } };
 if (db) pret();
 if (location.hash === "#jdr") afficher();
 })();
@@ -5957,30 +6088,53 @@ function plan(c) {
   const legende = el("div", { class: "puces", style: "margin:8px 0" }, c);
   Object.values(STAT).forEach(([t, col]) => { const p = el("span", { class: "puce", style: "cursor:default" }, legende); el("i", { style: `background:${col}` }, p); p.appendChild(document.createTextNode(t)); });
   const cs = chapitres();
-  cs.forEach((ch, i) => blocChap(c, ch, i, cs.length));
+  const zoneChap = el("div", { class: "lc-chapitres" }, c);
+  cs.forEach((ch, i) => blocChap(zoneChap, ch, i, cs.length));
   const orph = orphelines();
   if (orph.length) { el("h2", { text: "Scènes sans chapitre" }, c); listeScenes(c, orph); }
+  if (peutEcrire && window.LC_UI) {
+    if (cs.length > 1 || Object.keys(S).length > 1) c.insertBefore(el("p", { class: "aide lc-astuce-tri", text: "Astuce : fais glisser ⠿ pour réordonner les chapitres et les scènes, même d'un chapitre à l'autre." }), zoneChap);
+    LC_UI.triable({ racine: zoneChap, items: "section.chapitre", poignee: ".lc-poignee-chap", memeParent: true, fin: () => {
+      const ordre = [...zoneChap.querySelectorAll(":scope > section.chapitre")].map(x => x.dataset.id);
+      const nv = ordre.map(id => chapitres().find(x => x.id === id)).filter(Boolean);
+      if (nv.map(x => x.id).join() === chapitres().map(x => x.id).join()) return;
+      R[rid] = { ...livre(), chapitres: nv }; afficher(); majLivre({ chapitres: nv });
+    } });
+    LC_UI.triable({ racine: c, items: ".ligne-scene", poignee: ".lc-poignee", conteneurs: ".fiches[data-chap]", fin: () => {
+      let change = false;
+      c.querySelectorAll(".fiches[data-chap]").forEach(g => {
+        const chap = g.dataset.chap;
+        [...g.querySelectorAll(":scope > .ligne-scene")].forEach((ligne, k) => {
+          const id = ligne.dataset.id, x = S[id]; if (!x) return;
+          const maj = {}; if (x.ordre !== k + 1) maj.ordre = k + 1; if ((x.chap || "") !== chap) maj.chap = chap;
+          if (Object.keys(maj).length) { S[id] = { ...x, ...maj }; majScene(id, maj); change = true; }
+        });
+      });
+      if (change) afficher();
+    } });
+  }
 }
 function blocChap(c, ch, i, n) {
-  const sec = el("section", { class: "chapitre" }, c);
+  const sec = el("section", { class: "chapitre", "data-id": ch.id }, c);
   const h = el("div", { class: "chap-tete" }, sec);
+  if (peutEcrire) { const pg = el("button", { class: "lc-poignee lc-poignee-chap ecriture", type: "button", text: "⠿", title: "Glisser pour déplacer le chapitre (ou flèches haut et bas)" }, h); pg.setAttribute("aria-label", "Déplacer le chapitre " + (ch.titre || "")); }
   el("h2", { html: `<span class="num-chap">${i + 1}</span> ${esc(ch.titre || "Sans titre")}` }, h);
   el("span", { class: "aide", text: fmt(motsChap(ch.id)) + " mots" }, h);
   const act = el("div", { class: "rangee ecriture", style: "margin-left:auto" }, h);
   const deplacer = d => { const cs = [...chapitres()]; [cs[i], cs[i + d]] = [cs[i + d], cs[i]]; R[rid] = { ...livre(), chapitres: cs }; afficher(); majLivre({ chapitres: cs }); };
-  const bh = btn(act, "↑", () => deplacer(-1), "btn mini"); bh.disabled = i === 0; bh.setAttribute("aria-label", "Monter le chapitre");
-  const bb = btn(act, "↓", () => deplacer(1), "btn mini"); bb.disabled = i === n - 1; bb.setAttribute("aria-label", "Descendre le chapitre");
   btn(act, "Modifier", () => { edition = { type: "chap", id: ch.id }; afficher(); }, "btn mini");
   const sc = scenesDe(ch.id);
   if (!sc.length) { const sup = btn(act, "Supprimer", null, "btn mini danger"); confirmer(sup, "Confirmer", () => { const cs = chapitres().filter(x => x.id !== ch.id); R[rid] = { ...livre(), chapitres: cs }; afficher(); majLivre({ chapitres: cs }); }); }
   if (ch.resume) el("div", { class: "corps aide", html: md(ch.resume) }, sec);
-  listeScenes(sec, sc);
+  listeScenes(sec, sc, ch.id);
   btn(sec, "+ Scène", () => nouvelleScene(ch.id), "btn mini ecriture").style.marginTop = "6px";
 }
-function listeScenes(p, sc) {
+function listeScenes(p, sc, chap) {
   const g = el("div", { class: "fiches" }, p);
+  if (chap !== undefined) g.dataset.chap = chap;
   sc.forEach((s, j) => {
-    const ligne = el("div", { class: "ligne-scene" }, g);
+    const ligne = el("div", { class: "ligne-scene", "data-id": s.id }, g);
+    if (peutEcrire && chap !== undefined) { const pg = el("button", { class: "lc-poignee ecriture", type: "button", text: "⠿", title: "Glisser pour déplacer la scène (ou flèches haut et bas)" }, ligne); pg.setAttribute("aria-label", "Déplacer la scène " + (s.titre || "")); }
     const f = el("button", { class: "fiche", type: "button", style: `border-left:4px solid ${statut(s)[1]}` }, ligne);
     el("span", { class: "num", text: String(j + 1) }, f);
     const t = el("span", { style: "min-width:0;flex:1" }, f);
@@ -5989,9 +6143,6 @@ function listeScenes(p, sc) {
     if (s.resume || sous) el("span", { class: "sous", text: [sous, s.resume].filter(Boolean).join(" — ") }, t);
     el("span", { class: "badge", text: `${fmt(s.mots)} mots`, style: `color:${statut(s)[1]};border-color:${statut(s)[1]}` }, f);
     f.onclick = () => aller("ecrire", s.id);
-    const act = el("div", { class: "fleches ecriture" }, ligne);
-    const bh = btn(act, "↑", () => deplacerScene(s, -1), "btn mini"); bh.disabled = j === 0; bh.setAttribute("aria-label", "Monter la scène");
-    const bb = btn(act, "↓", () => deplacerScene(s, 1), "btn mini"); bb.disabled = j === sc.length - 1; bb.setAttribute("aria-label", "Descendre la scène");
   });
   if (!sc.length) el("p", { class: "aide", text: "Aucune scène pour l'instant." }, g);
 }
@@ -6335,7 +6486,7 @@ function scenesAvec(id) {
 }
 function ouvrir(scene) { location.hash = "#roman"; aller("ecrire", scene); }
 
-window.ROMAN = { afficher: () => afficher(), pret, changerUnivers, scenesAvec, ouvrir, livre: () => livre() };
+window.ROMAN = { afficher: () => afficher(), pret, changerUnivers, scenesAvec, ouvrir, livre: () => livre(), etat: () => ({ R, S, rid, sid }) };
 if (db) pret();
 if (location.hash === "#roman") afficher();
 })();
@@ -6643,7 +6794,7 @@ function reperesDe(articleId) {
 }
 function ouvrir(carteId, repId) { cid = carteId; ecrire(cleC(), carteId); recadrer = true; cibleOuvrir = repId; mode = null; if (location.hash !== "#carte") location.hash = "#carte"; else afficher(); }
 window.addEventListener("resize", () => { if (courant.vue === "carte") appliquer(); });
-window.CARTE = { afficher: () => afficher(), pret, changerUnivers, reperesDe, ouvrir, nomRepere: nomRep, couleurRepere: couleurRep };
+window.CARTE = { etat: () => ({ C }), afficher: () => afficher(), pret, changerUnivers, reperesDe, ouvrir, nomRepere: nomRep, couleurRepere: couleurRep };
 if (db) pret();
 })();
 </script>
@@ -6653,5 +6804,6 @@ if (db) pret();
 <script src="lorecraft-salle.js"></script>
 <script src="lorecraft-ergo.js"></script>
 <script src="lorecraft-menu.js"></script>
+<script src="lorecraft-ux.js"></script>
 </body>
 </html>

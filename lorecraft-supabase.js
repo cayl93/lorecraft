@@ -248,7 +248,7 @@
     if (error) alert("Connexion Google impossible : " + error.message);
   }
   async function connexionCourriel() {
-    const courriel = prompt("Courriel du MJ : tu recevras un lien de connexion.");
+    const courriel = await LC_UI.demander("Tu recevras un lien de connexion par courriel.", "", { titre: "Courriel du MJ", type: "email", placeholder: "nom@exemple.com", oui: "Envoyer le lien" });
     if (!courriel) return;
     const c = await sb();
     const { error } = await c.auth.signInWithOtp({ email: courriel.trim(), options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
@@ -278,7 +278,7 @@
     const mj = await estMJ();
     const c = await sb();
     const { data } = await c.auth.getSession();
-    if (mj) { b.textContent = "MJ ✓"; b.title = "Connecté comme MJ · toucher pour se déconnecter"; b.setAttribute("aria-label", "Connecté comme MJ, se déconnecter"); b.onclick = () => { if (confirm("Te déconnecter du mode MJ ?")) deconnexion(); }; }
+    if (mj) { b.textContent = "MJ ✓"; b.title = "Connecté comme MJ · toucher pour se déconnecter"; b.setAttribute("aria-label", "Connecté comme MJ, se déconnecter"); b.onclick = async () => { if (await LC_UI.confirmer("Te déconnecter du mode MJ ?", { oui: "Me déconnecter" })) deconnexion(); }; }
     else if (data && data.session) { b.textContent = "Déconnexion"; b.classList.add("lc-connecte-btn"); b.title = "Connecté : " + ((data.session.user && data.session.user.email) || "compte"); b.onclick = () => deconnexion(); }
     else { b.textContent = "Connexion"; b.onclick = connexion; }
     if (!mj) { b.classList.add("lc-flottant"); document.body.appendChild(b); }

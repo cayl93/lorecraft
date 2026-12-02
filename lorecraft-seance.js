@@ -117,7 +117,7 @@
     e("small", { text: `${REC.segments.length} phrases` }, b);
     if (REC.interim && !REC.pause) e("i", { class: "lc-rec-interim", text: REC.interim.slice(-60) }, b);
     btn(b, REC.pause ? "Reprendre" : "Pause", pause, "btn mini");
-    btn(b, "Arrêter", () => { if (confirm("Terminer l'enregistrement de la séance ?")) arreter(); }, "btn mini");
+    btn(b, "Arrêter", async () => { if (await LC_UI.confirmer("Terminer l'enregistrement de la séance ?", { oui: "Terminer" })) arreter(); }, "btn mini");
   }
 
   // ---------- section dans la page Campagne ----------

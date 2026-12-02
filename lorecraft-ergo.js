@@ -4,7 +4,7 @@
   const $ = s => document.querySelector(s);
 
   // ---------- onglets : icône + libellé court pour la barre du bas ----------
-  const ICONES = { "onglet-wiki": ["livre", "Wiki"], "onglet-carte": ["carte", "Carte"], "onglet-liens": ["liens", "Liens"], "onglet-chronologie": ["temps", "Temps"], "onglet-roman": ["plume", "Roman"], "onglet-jdr": ["de", "JdR"] };
+  const ICONES = { "onglet-wiki": ["livre", "Wiki"], "onglet-carte": ["carte", "Carte"], "onglet-liens": ["liens", "Liens"], "onglet-chronologie": ["temps", "Chronologie"], "onglet-roman": ["plume", "Roman"], "onglet-jdr": ["de", "JdR"] };
   function habillerOnglet(a, ic, court) {
     if (a.querySelector(".ic")) return;
     const long = document.createElement("span"); long.className = "long";
@@ -34,7 +34,7 @@
     const v = vueActive();
     if (v === "wiki") return $("#nouvel-article");
     if (v === "chrono") return $("#nouvel-evt");
-    if (v === "graphe" || v === "joueurs") return null;
+    if (v === "graphe" || v === "joueurs" || v === "accueil") return null;
     const zone = document.getElementById(v); if (!zone) return null;
     const plus = [...zone.querySelectorAll("button")].filter(b => /^\s*\+/.test(b.textContent) && !b.closest("[hidden]") && getComputedStyle(b).display !== "none");
     // Préférer l'action principale de la page (bouton doré), puis la plus haute.
@@ -51,7 +51,7 @@
     document.body.appendChild(b);
     const maj = () => {
       const v = vueActive();
-      b.hidden = v === "graphe" || v === "joueurs";
+      b.hidden = v === "graphe" || v === "joueurs" || v === "accueil";
       const c = !b.hidden && boutonCreer();
       if (c) b.setAttribute("aria-label", c.textContent.replace(/^\s*\+\s*/, "Créer : ").trim());
     };
