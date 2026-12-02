@@ -1,6 +1,7 @@
 // Lorecraft : espace joueur (lien d'invitation), créateur de personnage pas à pas et fiche calculée.
-// Les joueurs n'ont pas de compte : chaque invitation porte un code secret, vérifié par Supabase
-// (fonctions joueur_info, joueur_regles, joueur_ecrire_pj, joueur_supprimer_pj).
+// Chaque invitation porte un code secret, vérifié par Supabase (joueur_info, joueur_regles, joueur_ecrire_pj…).
+// Le joueur peut lier l'invitation à son compte Google (joueur_lier) : le lien ne marche alors plus qu'avec
+// ce compte, et il retrouve son espace sur n'importe quel appareil (joueur_mes_invitations).
 (function () {
   "use strict";
   const R = window.LC_REGLES;
@@ -299,22 +300,75 @@
 
   // ---------- page joueur ----------
   let RACINE = null, ETAT = { vue: "accueil", F: null, id: null, etape: 0, mes: [] };
+  // ---------- compte Google ----------
+  const G = { session: null, invits: [] };
+  const choisirCode = cd => { try { localStorage.setItem(CLE, cd); } catch (x) {} D.promesse = null; };
+  const courriel = () => (G.session && G.session.user && G.session.user.email) || "";
+  async function preparerCompte() {
+    G.session = await LORECRAFT.session().catch(() => null); G.invits = []; G.alerte = "";
+    if (!G.session) return;
+    const cd = code();
+    if (cd) {
+      const st = await rpc("joueur_etat_code", { p_code: cd }).catch(() => "");
+      if (st === "libre") {
+        try { await rpc("joueur_lier", { p_code: cd }); signaler("Compte Google lié à ton invitation ✓"); }
+        catch (x) { G.alerte = "Liaison impossible : " + (x.message || x); }
+      }
+    }
+    G.invits = (await rpc("joueur_mes_invitations").catch(() => [])) || [];
+    // Pas de code valide sur cet appareil : on reprend celui du compte.
+    const valide = cd && G.invits.some(i => i.code === cd);
+    if (!valide && G.invits.length === 1 && !(cd && G.alerte)) choisirCode(G.invits[0].code);
+  }
   async function afficher(r) {
     if (r.querySelector(".perso-app")) return;
     r.innerHTML = ""; RACINE = e("div", { class: "perso-app" }, r);
-    if (!code()) { pageSansCode(); return; }
     RACINE.innerHTML = '<div class="message"><h2>Chargement…</h2><p>Ouverture de ton espace joueur.</p></div>';
+    try { await preparerCompte(); } catch (x) {}
+    const cd = code();
+    if (G.session && G.invits.length > 1 && !G.invits.some(i => i.code === cd)) { pageChoixCampagne(); return; }
+    if (!cd) { pageSansCode(); return; }
     try { await charger(); } catch (x) { RACINE.innerHTML = ""; messageErreur("Connexion impossible", "Vérifie ta connexion Internet, puis recharge la page."); return; }
-    if (!D.info) { RACINE.innerHTML = ""; pageSansCode("Ce lien d'invitation n'est plus valide. Demande un nouveau lien à ton MJ."); return; }
+    if (!D.info) {
+      const st = await rpc("joueur_etat_code", { p_code: cd }).catch(() => "invalide");
+      pageSansCode(st === "lie_autre"
+        ? (G.session ? `Cette invitation est liée à un autre compte Google que ${courriel()}. Connecte-toi avec le bon compte.` : "Ton invitation est protégée par ton compte Google. Connecte-toi pour ouvrir ton espace.")
+        : "Ce lien d'invitation n'est plus valide. Demande un nouveau lien à ton MJ.", st === "lie_autre");
+      return;
+    }
     await chargerMes();
     rendre();
   }
+  function relancer() { D.promesse = null; const p = document.getElementById("joueurs"); RACINE.remove(); afficher(p); }
+  function boutonGoogle(parent, texte) {
+    const b = bouton(parent, "", () => LORECRAFT.connexionGoogle("#perso"), "btn or perso-google");
+    e("span", { class: "g", text: "G", "aria-hidden": "true" }, b); b.appendChild(document.createTextNode(texte || "Continuer avec Google"));
+    return b;
+  }
+  function pageChoixCampagne() {
+    RACINE.innerHTML = "";
+    const m = e("div", { class: "message perso-code" }, RACINE);
+    e("h2", { text: "Choisis ta campagne" }, m);
+    e("p", { class: "aide", text: "Connecté avec " + courriel() }, m);
+    const l = e("div", { class: "perso-liste" }, m);
+    G.invits.forEach(i => {
+      const b = bouton(l, "", () => { choisirCode(i.code); relancer(); }, "perso-carte");
+      e("span", { class: "perso-ini", text: "⚔" }, b);
+      const t = e("span", {}, b); e("b", { text: i.titre || "Campagne" }, t); e("small", { text: "Invitation de " + i.nom }, t);
+    });
+    bouton(m, "Déconnexion", () => LORECRAFT.deconnexion(true), "btn mini");
+  }
   function messageErreur(t, p) { const m = e("div", { class: "message" }, RACINE); e("h2", { text: t }, m); e("p", { text: p }, m); }
-  function pageSansCode(texte) {
+  function pageSansCode(texte, googleDabord) {
     RACINE.innerHTML = "";
     const m = e("div", { class: "message perso-code" }, RACINE);
     e("h2", { text: "Espace joueur" }, m);
-    e("p", { text: texte || "Pour créer ton personnage, ouvre le lien d'invitation que ton MJ t'a envoyé. Tu peux aussi le coller ici." }, m);
+    if (G.alerte) e("p", { class: "aide", style: "color:var(--alerte)", text: G.alerte }, m);
+    e("p", { text: texte || (G.session ? `Ton compte Google (${courriel()}) n'est lié à aucune invitation. Ouvre le lien que ton MJ t'a envoyé : il sera lié automatiquement.` : "Pour créer ton personnage, ouvre le lien d'invitation que ton MJ t'a envoyé. Tu peux aussi le coller ici.") }, m);
+    if (!G.session) {
+      const g = e("div", { class: "perso-compte" }, m);
+      boutonGoogle(g, googleDabord ? "Me connecter avec Google" : "J'ai déjà lié mon compte Google");
+    } else bouton(m, "Changer de compte Google", () => LORECRAFT.connexionGoogle("#perso"), "btn mini");
     const f = e("form", { class: "rangee" }, m);
     const i = e("input", { type: "text", placeholder: "Lien ou code d'invitation", "aria-label": "Lien ou code d'invitation", autocomplete: "off", style: "flex:1;min-width:0" }, f);
     e("button", { class: "btn or", text: "Valider" }, f);
@@ -342,11 +396,26 @@
     e("span", { class: "perso-titre", text: titre }, t);
     const a = e("a", { href: "#joueur", class: "btn mini" }, t); a.textContent = "Partie";
   }
+  function blocCompte(c) {
+    const b = e("div", { class: "perso-compte" + (G.session ? " lie" : "") }, c);
+    if (G.alerte) e("p", { class: "aide", style: "color:var(--alerte);margin:0", text: G.alerte }, b);
+    if (!G.session) {
+      e("p", { text: "Lie ton compte Google : tu retrouveras ton personnage sur tous tes appareils, et ton lien d'invitation ne fonctionnera plus que pour toi." }, b);
+      boutonGoogle(b, "Lier mon compte Google");
+      return;
+    }
+    const lie = G.invits.some(x => x.code === code());
+    const p = e("p", {}, b); p.appendChild(document.createTextNode((lie ? "✓ Lié à " : "Connecté : ") + courriel()));
+    const r = e("div", { class: "rangee" }, b);
+    if (G.invits.length > 1) bouton(r, "Changer de campagne", () => { try { localStorage.removeItem(CLE); } catch (x) {} relancer(); }, "btn mini");
+    bouton(r, "Déconnexion", () => LORECRAFT.deconnexion(true), "btn mini");
+  }
   function accueil() {
     const i = D.info; const h = i.histoireData || {}, k = i.campagneData || {};
     entete("Espace joueur");
     const c = e("div", { class: "perso-corps" }, RACINE);
     e("h1", { text: "Bonjour " + i.nom + " !" }, c);
+    blocCompte(c);
     e("p", { class: "resume", text: `${h.titre || "Histoire"} · ${k.nom || "Campagne"}` + (i.univers === "azeroth" ? " · Azeroth (règles D&D × World of Warcraft)" : " · règles D&D 2024") }, c);
     if (h.accroches) { const d = e("details", { class: "perso-accroches" }, c); e("summary", { text: "Accroches du MJ" }, d); e("div", { class: "corps", html: md(h.accroches) }, d); }
     if (ETAT.nbCartes) { const sc = bouton(c, "", () => { ETAT.vue = "salle"; rendre(); }, "perso-carte salle-entree"); e("span", { class: "perso-ini", text: "🗺" }, sc); const t = e("span", {}, sc); e("b", { text: "Salle des cartes" }, t); e("small", { text: ETAT.nbCartes + " carte" + (ETAT.nbCartes > 1 ? "s" : "") + " partagée" + (ETAT.nbCartes > 1 ? "s" : "") + " par le MJ" }, t); }
@@ -1475,19 +1544,39 @@
   async function sectionInvitations(parent, campagne) {
     const s = e("section", { class: "perso-invit" }, parent);
     e("h3", { text: "Joueurs invités" }, s);
-    e("p", { class: "aide", text: "Chaque joueur reçoit un lien personnel et secret. En l'ouvrant, il crée son personnage, qui arrive directement dans cette campagne. Il ne peut modifier que ses propres personnages." }, s);
+    e("p", { class: "aide", text: "Chaque joueur reçoit un lien personnel et secret. En l'ouvrant, il se connecte avec Google : l'invitation est alors liée à son compte (le lien ne marche plus pour personne d'autre) et il retrouve son personnage sur tous ses appareils. Associe ici les personnages que tu as créés toi-même." }, s);
     const l = e("div", {}, s);
     const c = await LORECRAFT.sb();
+    const db = await window.claude.use("db");
     const dessiner = async () => {
       l.textContent = "Chargement…";
-      const { data, error } = await c.from("joueurs").select("id,code,nom,cree").eq("campagne", campagne).order("cree");
+      const [{ data, error }, pjs] = await Promise.all([
+        c.from("joueurs").select("id,code,nom,cree,courriel,user_id,lie_le").eq("campagne", campagne).order("cree"),
+        db.collection(campagne + "/pj").get().then(sn => sn.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])
+      ]);
       l.textContent = "";
       if (error) { e("p", { class: "aide", text: "Liste indisponible (connecte-toi comme MJ)." }, l); return; }
       if (!data.length) e("p", { class: "aide", text: "Aucun joueur invité pour l'instant." }, l);
+      const ids = new Set(data.map(j => j.id));
+      const libres = pjs.filter(p => !p.joueurId || !ids.has(p.joueurId));
+      const associer = async (p, j) => {
+        try { await db.doc(campagne + "/pj/" + p.id).set(j ? { joueurId: j.id, joueur: j.nom } : { joueurId: "", joueur: "" }, { merge: true }); signaler(j ? `${p.nom || "Personnage"} → ${j.nom}` : "Personnage détaché"); }
+        catch (x) { alert("Association impossible : " + (x.message || x)); }
+        dessiner();
+      };
       data.forEach(j => {
         const lien = location.origin + location.pathname + "#perso=" + j.code;
-        const r = e("div", { class: "perso-invite" }, l);
+        const bloc = e("div", { class: "perso-invite-bloc" }, l);
+        const r = e("div", { class: "perso-invite" }, bloc);
         e("b", { text: j.nom }, r);
+        if (j.user_id) {
+          e("span", { class: "badge", style: "margin:0", title: "Lié le " + (j.lie_le ? new Date(j.lie_le).toLocaleDateString("fr-CA") : "?"), text: "✓ " + (j.courriel || "Google") }, r);
+          const dl = bouton(r, "Délier", async () => {
+            if (dl.dataset.c !== "1") { dl.dataset.c = "1"; dl.textContent = "Confirmer"; return; }
+            const { error: er } = await c.from("joueurs").update({ user_id: null, courriel: null, lie_le: null }).eq("id", j.id);
+            if (er) alert("Impossible : " + er.message); dessiner();
+          }, "btn mini"); dl.title = "Le joueur pourra lier un autre compte Google avec son lien";
+        } else e("span", { class: "aide", text: "pas encore lié à Google" }, r);
         const ent = e("input", { type: "text", readonly: true, value: lien, "aria-label": "Lien de " + j.nom }, r); ent.onfocus = () => ent.select();
         bouton(r, navigator.share ? "Partager" : "Copier", async () => {
           try { if (navigator.share) await navigator.share({ title: "Lorecraft : ton lien joueur", text: `Lien personnel de ${j.nom} pour créer ton personnage`, url: lien }); else { await navigator.clipboard.writeText(lien); signaler("Lien copié"); } } catch (x) {}
@@ -1496,6 +1585,17 @@
           if (sup.dataset.c !== "1") { sup.dataset.c = "1"; sup.textContent = "Confirmer"; return; }
           await c.from("joueurs").delete().eq("id", j.id); dessiner();
         }, "btn mini");
+        // Personnages du joueur
+        const pr = e("div", { class: "perso-invite-pj" }, bloc);
+        const siens = pjs.filter(p => p.joueurId === j.id);
+        if (!siens.length) e("span", { class: "aide", text: "Aucun personnage" }, pr);
+        siens.forEach(p => { const x = bouton(pr, (p.nom || "Sans nom") + " ×", () => associer(p, null), "puce"); x.setAttribute("aria-label", `Détacher ${p.nom || "ce personnage"} de ${j.nom}`); });
+        if (libres.length) {
+          const se = e("select", { class: "mini", "aria-label": "Associer un personnage à " + j.nom }, pr);
+          e("option", { value: "", text: "+ Associer un personnage" }, se);
+          libres.forEach(p => e("option", { value: p.id, text: p.nom || "Sans nom" }, se));
+          se.onchange = () => { const p = libres.find(x => x.id === se.value); if (p) associer(p, j); };
+        }
       });
     };
     const f = e("form", { class: "rangee" }, s);

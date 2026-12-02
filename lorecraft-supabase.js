@@ -201,17 +201,38 @@
 
   const caps = { db, user, assets, downloads };
   window.claude = Object.freeze({ use: async nom => (nom === "db" ? (await sb(), db) : caps[nom] || null) });
-  window.LORECRAFT = { blobUrl, sb, estMJ, ecrireDoc, assets, panneauImport: (...a) => panneauImport(...a) };
+  window.LORECRAFT = { blobUrl, sb, estMJ, ecrireDoc, assets, panneauImport: (...a) => panneauImport(...a), connexionGoogle: (...a) => connexionGoogle(...a), deconnexion: (...a) => deconnexion(...a), session: () => session() };
 
-  // ---------- connexion MJ ----------
-  async function connexion() {
+  // ---------- connexion (MJ et joueurs) ----------
+  // Google : retour sur la même page ; le fragment voulu (#perso…) est mémorisé le temps de l'aller-retour.
+  async function connexionGoogle(retour) {
+    try { sessionStorage.setItem("lc-retour", retour !== undefined ? retour : location.hash); sessionStorage.removeItem("lc-recharge"); } catch (x) {}
+    const c = await sb();
+    const { error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } } });
+    if (error) alert("Connexion Google impossible : " + error.message);
+  }
+  async function connexionCourriel() {
     const courriel = prompt("Courriel du MJ : tu recevras un lien de connexion.");
     if (!courriel) return;
     const c = await sb();
     const { error } = await c.auth.signInWithOtp({ email: courriel.trim(), options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
     alert(error ? "Envoi impossible : " + error.message : "Lien envoyé ! Ouvre le courriel sur cet appareil pour te connecter.");
   }
-  async function deconnexion() { const c = await sb(); await c.auth.signOut(); location.hash = ""; location.reload(); }
+  function connexion() {
+    const fond = document.createElement("div"); fond.className = "lc-import";
+    fond.innerHTML = `<div class="lc-boite" role="dialog" aria-label="Connexion MJ">
+      <h2>Connexion MJ</h2>
+      <button type="button" class="btn or" id="lc-google">Continuer avec Google</button>
+      <button type="button" class="btn" id="lc-lien">Recevoir un lien par courriel</button>
+      <button type="button" class="btn mini" id="lc-fermer">Annuler</button></div>`;
+    document.body.appendChild(fond);
+    fond.onclick = ev => { if (ev.target === fond) fond.remove(); };
+    fond.querySelector("#lc-fermer").onclick = () => fond.remove();
+    fond.querySelector("#lc-google").onclick = () => connexionGoogle("");
+    fond.querySelector("#lc-lien").onclick = () => { fond.remove(); connexionCourriel(); };
+  }
+  async function session() { const c = await sb(); const { data } = await c.auth.getSession(); return (data && data.session) || null; }
+  async function deconnexion(garder) { const c = await sb(); await c.auth.signOut(); if (!garder) location.hash = ""; location.reload(); }
 
   async function boutonMJ() {
     const b = document.createElement("button");
@@ -221,12 +242,16 @@
     const c = await sb();
     const { data } = await c.auth.getSession();
     if (mj) { b.textContent = "MJ ✓"; b.title = "Connecté comme MJ · toucher pour se déconnecter"; b.setAttribute("aria-label", "Connecté comme MJ, se déconnecter"); b.onclick = () => { if (confirm("Te déconnecter du mode MJ ?")) deconnexion(); }; }
-    else if (data && data.session) { b.textContent = "Compte non MJ · déconnexion"; b.onclick = deconnexion; }
+    else if (data && data.session) { b.textContent = "Déconnexion"; b.title = "Connecté : " + ((data.session.user && data.session.user.email) || "compte"); b.onclick = () => deconnexion(); }
     else { b.textContent = "Connexion MJ"; b.onclick = connexion; }
     if (!mj) { b.classList.add("lc-flottant"); document.body.appendChild(b); }
     // Retour du lien magique : recharger une fois pour ouvrir les droits d'écriture.
     c.auth.onAuthStateChange((ev, s) => {
-      if (ev === "SIGNED_IN" && s && !sessionStorage.getItem("lc-recharge")) { sessionStorage.setItem("lc-recharge", "1"); location.hash = ""; location.reload(); }
+      if (ev === "SIGNED_IN" && s && !sessionStorage.getItem("lc-recharge")) {
+        sessionStorage.setItem("lc-recharge", "1");
+        const r = sessionStorage.getItem("lc-retour") || ""; sessionStorage.removeItem("lc-retour");
+        history.replaceState(null, "", location.pathname + location.search + r); location.reload();
+      }
       if (ev === "SIGNED_OUT") sessionStorage.removeItem("lc-recharge");
     });
   }

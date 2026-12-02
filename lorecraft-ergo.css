@@ -532,3 +532,16 @@ html.salle-ouverte { overflow: hidden; }
 .tele-salle .salle-unite i { width: 42px; height: 42px; font-size: 24px; }
 .salle-tele-titre { position: absolute; left: 2vw; top: 2vh; z-index: 3; color: #f2e8cf; font-size: clamp(18px, 2vw, 30px); font-weight: 700; text-shadow: 0 2px 8px #000; pointer-events: none; }
 .salle-tele-titre:empty { display: none; }
+
+/* Compte Google (espace joueur et invitations du MJ) */
+.perso-compte { display: grid; gap: 8px; margin: 12px 0 18px; padding: 12px 14px; border: 1px solid var(--trait); border-radius: 12px; background: var(--voile); }
+.perso-compte p { margin: 0; }
+.perso-compte.lie { padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--brume); font-size: 14px; }
+.perso-compte .rangee { display: flex; gap: 6px; flex-wrap: wrap; }
+.perso-google { display: inline-flex; align-items: center; gap: 10px; justify-self: start; }
+.perso-google .g { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #4285f4; font: 700 14px/1 Arial, sans-serif; }
+.perso-code .perso-compte { margin-top: 4px; }
+.perso-invite-bloc { border-top: 1px solid var(--trait); padding: 4px 0 10px; }
+.perso-invite-bloc .perso-invite { border-top: 0; }
+.perso-invite-pj { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 4px; }
+.perso-invite-pj select { max-width: 240px; }
