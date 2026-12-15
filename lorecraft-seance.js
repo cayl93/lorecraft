@@ -220,7 +220,7 @@
 
   // ---------- voix des joueurs (empreintes vocales) ----------
   const TEXTE_VOIX = "Lis ce texte à voix normale, seul, sans bruit autour : « Le vent se lève sur la vieille route du nord. Nous avons marché trois jours avant d'apercevoir les tours de la cité. L'aubergiste nous a promis un lit, un repas chaud et des nouvelles du royaume, mais il cachait quelque chose. Demain, nous partirons à l'aube. »";
-  const slug = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "voix";
+  const slug = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "voix";
   const memeNom = (a, b) => slug(a) === slug(b);
   async function listeVoix() {
     try { const sn = await (await db()).collection("secrets/voix").get(); return sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(v => v.voiceprint).sort((a, b) => (a.nom || "").localeCompare(b.nom || "", "fr")); }

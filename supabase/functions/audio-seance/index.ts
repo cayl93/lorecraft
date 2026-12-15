@@ -20,7 +20,7 @@ const PYANNOTE = "https://api.pyannote.ai/v1";
 const ASSEMBLY = "https://api.assemblyai.com/v2";
 const SEUIL = Number(Deno.env.get("LORECRAFT_SEUIL_VOIX") || 35);
 
-const normaliser = (s: unknown) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const normaliser = (s: unknown) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const attendre = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function pyannote(cle: string, chemin: string, corps?: unknown) {
