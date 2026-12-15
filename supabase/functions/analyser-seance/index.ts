@@ -75,6 +75,20 @@ const OUTIL = {
           required: ["terme", "entendu"]
         }
       },
+      voix_inconnues: {
+        type: "array",
+        description: "Seulement si la transcription contient des « Voix inconnue N » : à qui attribuer chacune.",
+        items: {
+          type: "object",
+          properties: {
+            etiquette: { type: "string", description: "Ex. « Voix inconnue 2 », tel qu'écrit dans la transcription." },
+            attribution: { type: "string", description: "Le nom du MJ, d'un joueur, « Personne qui ne joue pas » ou « Indéterminé »." },
+            personnages: { type: "array", items: { type: "string" }, description: "Si c'est le MJ : les PNJ qu'il joue avec cette voix." },
+            raison: { type: "string", description: "Une phrase : ce qui justifie l'attribution." }
+          },
+          required: ["etiquette", "attribution"]
+        }
+      },
       alertes: {
         type: "array",
         description: "Écarts possibles entre ce qui a été dit et ce qui a été saisi dans l'app (jets, dégâts appliqués, PV, inventaire, quêtes).",
@@ -144,7 +158,8 @@ Deno.serve(async req => {
     const debut = S.debut || 0, fin = S.fin || Date.now();
     const dansSeance = (t: number) => t >= debut - 60000 && t <= fin + 60000;
     const heure = (t: number) => new Date(t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
-    const transcription = (S.segments || []).map((s: any) => `[${heure(s.t)}] ${corriger(s.texte, vocabulaire)}`).join("\n").slice(-400000);
+    const avecVoix = (S.segments || []).some((s: any) => s.qui);
+    const transcription = (S.segments || []).map((s: any) => `[${heure(s.t)}] ${s.qui ? s.qui + " : " : ""}${corriger(s.texte, vocabulaire)}`).join("\n").slice(-400000);
     const nomsPj = new Map(pjs.map((p: any) => [p.id, p.nom]));
     const joueursTable = TJ ? (TJ.joueurs || []).map((j: any) => ({ joueur: j.joueur || "(nom inconnu)", personnage: j.personnage || nomsPj.get(j.pjId) || "?", pjId: j.pjId || null })) : null;
     const tableDeJeu = TJ ? {
@@ -158,6 +173,7 @@ Deno.serve(async req => {
     } : { inconnu: "Le MJ n'a pas précisé la composition de la table ; déduis-la prudemment de la transcription et des personnages." };
     const contexte = {
       table_de_jeu: tableDeJeu,
+      voix_identifiees: avecVoix ? (S.audio?.voix || []).map((v: any) => ({ etiquette: v.etiquette, reconnue_par_empreinte: !!v.connue, minutes_de_parole: v.minutes, ressemblance_avec_les_empreintes_sur_100: v.ressemblance })) : undefined,
       histoire: hist ? { titre: hist.titre, niveau: hist.niveau } : null,
       campagne: camp ? { nom: camp.nom, notes: (camp.notes || "").slice(0, 3000), renommee: camp.renommee || {} } : null,
       personnages: pjs.map((p: any) => ({ id: p.id, nom: p.nom, joueur: p.joueur, classe: p.classe, niveau: p.niveau, pvMax: p.pvMax, ca: p.ca, deja_connu: (memoires.get(p.id)?.personnage || []).slice(-40).map((m: any) => m.texte) })),
@@ -173,8 +189,13 @@ Deno.serve(async req => {
       factions_renommee: renom && renom.factions ? renom.factions.map((f: any) => ({ id: f.id, nom: f.nom })) : []
     };
     const consigne = `Tu aides le maître du jeu (MJ) d'une partie de D&D à faire le bilan d'une séance.
-Tu reçois la transcription automatique de la séance (reconnaissance vocale, donc imparfaite : noms propres et nombres peuvent être mal entendus, et les personnes qui parlent ne sont pas identifiées) et l'état de la campagne tel que saisi dans l'application.
-
+Tu reçois la transcription automatique de la séance (reconnaissance vocale, donc imparfaite : noms propres et nombres peuvent être mal entendus) et l'état de la campagne tel que saisi dans l'application.
+${avecVoix ? `
+VOIX IDENTIFIÉES
+- Chaque ligne commence par la personne qui parle, trouvée par séparation des voix et comparaison avec les empreintes vocales enregistrées par le MJ. Un nom (le MJ ou un joueur) est fiable ; corrige-le seulement si le contenu le contredit clairement (ex. une réplique au « je » d'un autre personnage).
+- « Voix inconnue N » : une voix qui ne correspond à aucune empreinte. Le plus souvent, c'est le MJ qui prend une voix différente pour un PNJ (plus grave, plus aiguë, un accent) ; ce peut aussi être une personne qui ne joue pas, ou un joueur sans empreinte. "voix_identifiees" donne le temps de parole et la ressemblance avec chaque empreinte. Attribue chaque voix inconnue dans "voix_inconnues", avec les PNJ joués si c'est le MJ.
+- Une même personne peut être découpée en plusieurs voix, et deux personnes qui parlent en même temps peuvent être mêlées : reste prudent sur les répliques courtes.
+` : "Les personnes qui parlent ne sont pas identifiées dans la transcription.\n"}
 QUI PARLE, ET COMMENT LE DÉDUIRE
 - La table est décrite dans "table_de_jeu" : le MJ, le nombre de joueurs, chaque joueur et son personnage, et parfois des personnes présentes qui ne jouent pas. Tiens compte de ce nombre : il n'y a pas d'autres participants que ceux-là.
 - Chaque joueur joue uniquement son propre personnage. Un joueur ne parle jamais au nom d'un PNJ ni d'un autre personnage joueur.
@@ -211,7 +232,7 @@ TA TÂCHE
 4. Signaler les écarts entre ce qui a été dit et ce qui a été saisi : un jet annoncé à voix haute différent du total envoyé, des dégâts annoncés différents de ceux appliqués, des PV qui ne correspondent pas, un objet ou de l'argent obtenu mais pas noté, une quête résolue mais pas mise à jour. Ne crée pas d'alerte à partir d'une blague ou d'un passage hors sujet. Sois prudent : la reconnaissance vocale se trompe souvent sur les nombres ; mets "info" quand c'est incertain.
 5. Lister les passages écartés dans "hors_jeu", pour que le MJ puisse vérifier le découpage.
 6. Écrire "recit_joueurs", le récap que le MJ pourra publier pour ses joueurs : seulement ce que tout le groupe a vécu, sans aucun secret.
-7. Proposer dans "vocabulaire_propose" les noms propres mal transcrits.
+7. Proposer dans "vocabulaire_propose" les noms propres mal transcrits.${avecVoix ? "\n8. Attribuer les voix inconnues dans \"voix_inconnues\"." : ""}
 Le MJ jugera de tout. Réponds en français québécois neutre, avec l'outil rapport_seance.`;
     const corps = {
       model: MODELE, max_tokens: 12000,
@@ -224,7 +245,7 @@ Le MJ jugera de tout. Réponds en français québécois neutre, avec l'outil rap
     if (!r.ok) return json({ erreur: "api", message: rep?.error?.message || "Erreur de l'API Claude." }, 502);
     const bloc = (rep.content || []).find((c: any) => c.type === "tool_use");
     if (!bloc) return json({ erreur: "api", message: "Réponse inattendue de l'API Claude." }, 502);
-    const analyse = { ...bloc.input, propositions: (bloc.input.propositions || []).map((p: any, i: number) => ({ id: "p" + i, ...p })), alertes: (bloc.input.alertes || []).map((a: any, i: number) => ({ id: "a" + i, ...a })), lore: (bloc.input.lore || []).map((l: any, i: number) => ({ id: "l" + i, ...l })), hors_jeu: bloc.input.hors_jeu || [], vocabulaire_propose: bloc.input.vocabulaire_propose || [], modele: MODELE, quand: Date.now(), jetons: rep.usage || null };
+    const analyse = { ...bloc.input, propositions: (bloc.input.propositions || []).map((p: any, i: number) => ({ id: "p" + i, ...p })), alertes: (bloc.input.alertes || []).map((a: any, i: number) => ({ id: "a" + i, ...a })), lore: (bloc.input.lore || []).map((l: any, i: number) => ({ id: "l" + i, ...l })), hors_jeu: bloc.input.hors_jeu || [], vocabulaire_propose: bloc.input.vocabulaire_propose || [], voix_inconnues: bloc.input.voix_inconnues || [], modele: MODELE, quand: Date.now(), jetons: rep.usage || null };
     await admin.from("docs").upsert({ path: seance, parent: campagne + "/seances", id: seance.split("/").pop(), data: { ...S, statut: "analysee", analyse }, updated_at: new Date().toISOString() });
     return json({ ok: true, analyse });
   } catch (e) {

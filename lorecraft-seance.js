@@ -60,16 +60,71 @@
     }, "btn");
   }
 
+  // ---------- audio ----------
+  // L'audio de la séance est enregistré en morceaux de 2 minutes, envoyés au fur et à mesure dans le
+  // bucket privé « seances-audio » (rien n'est perdu si la page plante), puis réuni en un seul fichier.
+  const BUCKET_AUDIO = "seances-audio";
+  const AUDIO_OK = !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  function typeAudio() {
+    for (const t of ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"]) { try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (x) {} }
+    return "";
+  }
+  const extDe = t => /mp4|aac/.test(t) ? "m4a" : /ogg/.test(t) ? "ogg" : "webm";
+  const numero = n => String(n).padStart(4, "0");
+  async function stockage() { return (await LORECRAFT.sb()).storage.from(BUCKET_AUDIO); }
+  async function televerser(chemin, blob) {
+    const { error } = await (await stockage()).upload(chemin, blob, { contentType: (blob.type || "application/octet-stream").split(";")[0], upsert: true });
+    if (error) throw new Error(error.message || "envoi impossible");
+  }
+  async function micro() {
+    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+  }
+  async function fonction(nom, body) {
+    try {
+      const c = await LORECRAFT.sb();
+      const { data, error } = await c.functions.invoke(nom, { body });
+      if (error) { let m = error.message; try { const j = await error.context.json(); m = j.message || m; } catch (x) {} return { ok: false, message: m }; }
+      return data && data.ok !== undefined ? data : { ok: false, message: (data && data.message) || "réponse vide" };
+    } catch (x) { return { ok: false, message: x.message || "réseau" }; }
+  }
+
   // ---------- enregistrement ----------
   async function demarrer(campagne, nom) {
-    if (!Reco) { alert("Ton navigateur ne permet pas la dictée. Utilise Chrome, Edge ou Safari."); return; }
     if (REC.actif) return;
-    Object.assign(REC, { actif: true, pause: false, chemin: `${campagne}/seances/s-${Date.now().toString(36)}`, segments: [], debut: Date.now(), interim: "", campagneNom: nom || "" });
+    let flux = null;
+    if (AUDIO_OK) { try { flux = await micro(); } catch (x) { if (!Reco) { alert("L'accès au micro a été refusé. Autorise le micro pour cette page, puis recommence."); return; } } }
+    if (!flux && !Reco) { alert("Ce navigateur ne peut pas enregistrer. Utilise Chrome, Edge ou Safari."); return; }
+    const chemin = `${campagne}/seances/s-${Date.now().toString(36)}`;
+    Object.assign(REC, { actif: true, pause: false, chemin, segments: [], debut: Date.now(), interim: "", campagneNom: nom || "", audio: null });
+    if (flux) {
+      const mime = typeAudio();
+      const rec = new MediaRecorder(flux, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 24000 });
+      const type = rec.mimeType || mime || "audio/webm";
+      REC.audio = { flux, rec, mime: type, ext: extDe(type), dossier: chemin, morceaux: [], envoyes: 0, envoi: null, reperes: [{ a: 0, w: REC.debut }], cumul: 0, actifDepuis: REC.debut, erreur: "" };
+      rec.ondataavailable = ev => { if (ev.data && ev.data.size) { REC.audio.morceaux.push(ev.data); envoyerMorceaux(); } };
+      rec.start(120000);
+    } else lancerReco();
     await sauver("enregistrement");
-    lancerReco();
     try { REC.wake = await navigator.wakeLock.request("screen"); } catch (x) {}
     REC.minuteur = setInterval(() => { majIndicateur(); if (Date.now() - REC.sauve > 20000) sauver("enregistrement"); }, 1000);
     majIndicateur();
+  }
+  // Envoie les morceaux pas encore envoyés, un à la fois.
+  function envoyerMorceaux() {
+    const A = REC.audio; if (!A) return Promise.resolve();
+    if (A.envoi) return A.envoi.then(() => A.envoyes < A.morceaux.length ? envoyerMorceaux() : null);
+    A.envoi = (async () => {
+      while (A.envoyes < A.morceaux.length) {
+        try { await televerser(`${A.dossier}/piece-${numero(A.envoyes + 1)}.${A.ext}`, A.morceaux[A.envoyes]); A.envoyes++; A.erreur = ""; }
+        catch (x) { A.erreur = "Envoi de l'audio en attente (réseau)"; break; }
+      }
+    })().finally(() => { A.envoi = null; });
+    return A.envoi;
+  }
+  function metaAudio() {
+    const A = REC.audio; if (!A) return null;
+    const actif = REC.pause || !REC.actif ? 0 : Date.now() - A.actifDepuis;
+    return { dossier: A.dossier, mime: A.mime, ext: A.ext, pieces: A.envoyes, reperes: A.reperes, minutes: Math.round((A.cumul + actif) / 6000) / 10, ...(A.fichier ? { fichier: A.fichier } : {}) };
   }
   function lancerReco() {
     const r = new Reco();
@@ -90,7 +145,12 @@
   }
   function pause() {
     REC.pause = !REC.pause;
-    if (REC.pause) { try { REC.reco && REC.reco.stop(); } catch (x) {} sauver("enregistrement"); } else lancerReco();
+    const A = REC.audio;
+    if (A) {
+      if (REC.pause) { try { A.rec.pause(); } catch (x) {} A.cumul += Date.now() - A.actifDepuis; }
+      else { try { A.rec.resume(); } catch (x) {} A.actifDepuis = Date.now(); A.reperes.push({ a: A.cumul, w: A.actifDepuis }); }
+      sauver("enregistrement");
+    } else if (REC.pause) { try { REC.reco && REC.reco.stop(); } catch (x) {} sauver("enregistrement"); } else lancerReco();
     majIndicateur();
   }
   async function arreter() {
@@ -98,37 +158,145 @@
     REC.actif = false; clearInterval(REC.minuteur);
     try { REC.reco && REC.reco.stop(); } catch (x) {}
     try { REC.wake && REC.wake.release(); } catch (x) {}
+    const A = REC.audio;
+    let message = `Séance enregistrée : ${REC.segments.length} phrases. Tu peux l'analyser depuis la page Campagne.`;
+    if (A) {
+      if (!REC.pause) A.cumul += Date.now() - A.actifDepuis;
+      REC.envoiFinal = true; majIndicateur();
+      await new Promise(ok => { if (A.rec.state === "inactive") return ok(); A.rec.onstop = () => ok(); try { A.rec.stop(); } catch (x) { ok(); } });
+      A.flux.getTracks().forEach(t => t.stop());
+      await envoyerMorceaux();
+      try {
+        const fichier = `${A.dossier}/complet.${A.ext}`;
+        await televerser(fichier, new Blob(A.morceaux, { type: A.mime }));
+        A.fichier = fichier;
+        message = `Séance enregistrée : ${Math.round(A.cumul / 60000)} min d'audio. Tu peux l'analyser depuis la page Campagne.`;
+      } catch (x) {
+        message = A.envoyes === A.morceaux.length ? "Séance enregistrée. Le fichier audio sera réuni au moment de l'analyse." : `Attention : ${A.morceaux.length - A.envoyes} morceau(x) d'audio n'ont pas pu être envoyés. Garde cette page ouverte et reconnecte-toi à Internet.`;
+      }
+      REC.envoiFinal = false;
+    }
     await sauver("terminee");
     majIndicateur();
-    try { etat(`Séance enregistrée : ${REC.segments.length} phrases. Tu peux l'analyser depuis la page Campagne.`); } catch (x) {}
+    try { etat(message); } catch (x) {}
   }
   async function sauver(statut) {
     REC.sauve = Date.now();
-    try { (await db()).doc(REC.chemin).set({ debut: REC.debut, fin: Date.now(), statut, segments: REC.segments, campagne: REC.campagneNom }); } catch (x) {}
+    const audio = metaAudio();
+    try { (await db()).doc(REC.chemin).set({ debut: REC.debut, fin: Date.now(), statut, segments: REC.segments, campagne: REC.campagneNom, ...(audio ? { audio } : {}) }); } catch (x) {}
   }
-  window.addEventListener("beforeunload", ev => { if (REC.actif) { sauver("enregistrement"); ev.preventDefault(); ev.returnValue = ""; } });
+  window.addEventListener("beforeunload", ev => { if (REC.actif || REC.envoiFinal) { if (REC.actif) sauver("enregistrement"); ev.preventDefault(); ev.returnValue = ""; } });
   function majIndicateur() {
     let b = document.querySelector(".lc-rec");
-    if (!REC.actif) { if (b) b.remove(); return; }
+    if (!REC.actif && !REC.envoiFinal) { if (b) b.remove(); return; }
     if (!b) { b = e("div", { class: "lc-rec", role: "status" }, document.body); }
     b.innerHTML = "";
+    if (REC.envoiFinal) { e("b", { text: "Envoi de l'audio… garde la page ouverte" }, b); return; }
     e("span", { class: "lc-rec-point" + (REC.pause ? " pause" : "") }, b);
     e("b", { text: (REC.pause ? "En pause " : "Enregistrement ") + duree(Date.now() - REC.debut) }, b);
-    e("small", { text: `${REC.segments.length} phrases` }, b);
-    if (REC.interim && !REC.pause) e("i", { class: "lc-rec-interim", text: REC.interim.slice(-60) }, b);
+    const A = REC.audio;
+    e("small", { text: A ? (A.erreur || `🎙 audio · ${A.envoyes * 2} min envoyées`) : `${REC.segments.length} phrases` }, b);
+    if (!A && REC.interim && !REC.pause) e("i", { class: "lc-rec-interim", text: REC.interim.slice(-60) }, b);
     btn(b, REC.pause ? "Reprendre" : "Pause", pause, "btn mini");
     btn(b, "Arrêter", async () => { if (await LC_UI.confirmer("Terminer l'enregistrement de la séance ?", { oui: "Terminer" })) arreter(); }, "btn mini");
+  }
+
+  // Si le fichier complet manque (page fermée avant la fin), on le reconstitue à partir des morceaux.
+  async function assembler(x) {
+    const A = x.audio; if (!A || A.fichier) return A && A.fichier;
+    if (!A.pieces) throw new Error("aucun morceau d'audio n'a été envoyé");
+    const st = await stockage(); const parts = [];
+    for (let i = 1; i <= A.pieces; i++) {
+      const { data, error } = await st.download(`${A.dossier}/piece-${numero(i)}.${A.ext}`);
+      if (error || !data) throw new Error(`morceau ${i} introuvable`);
+      parts.push(data);
+    }
+    const fichier = `${A.dossier}/complet.${A.ext}`;
+    await televerser(fichier, new Blob(parts, { type: A.mime }));
+    x.audio = { ...A, fichier };
+    await (await db()).doc(x.chemin).set({ audio: x.audio }, { merge: true });
+    return fichier;
+  }
+
+  // ---------- voix des joueurs (empreintes vocales) ----------
+  const TEXTE_VOIX = "Lis ce texte à voix normale, seul, sans bruit autour : « Le vent se lève sur la vieille route du nord. Nous avons marché trois jours avant d'apercevoir les tours de la cité. L'aubergiste nous a promis un lit, un repas chaud et des nouvelles du royaume, mais il cachait quelque chose. Demain, nous partirons à l'aube. »";
+  const slug = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "voix";
+  const memeNom = (a, b) => slug(a) === slug(b);
+  async function listeVoix() {
+    try { const sn = await (await db()).collection("secrets/voix").get(); return sn.docs.map(d => ({ id: d.id, ...d.data() })).filter(v => v.voiceprint).sort((a, b) => (a.nom || "").localeCompare(b.nom || "", "fr")); }
+    catch (x) { return []; }
+  }
+  async function enregistrerExtrait(secondes, chaqueSeconde) {
+    const flux = await micro();
+    const mime = typeAudio();
+    const rec = new MediaRecorder(flux, mime ? { mimeType: mime } : {});
+    const morceaux = []; rec.ondataavailable = ev => { if (ev.data && ev.data.size) morceaux.push(ev.data); };
+    const fini = new Promise(ok => { rec.onstop = ok; });
+    rec.start();
+    for (let s = secondes; s > 0; s--) { chaqueSeconde(s); await new Promise(r => setTimeout(r, 1000)); }
+    rec.stop(); await fini; flux.getTracks().forEach(t => t.stop());
+    const type = rec.mimeType || mime || "audio/webm";
+    return { blob: new Blob(morceaux, { type }), ext: extDe(type) };
+  }
+  function sectionVoix(parent, ctx) {
+    const d = e("details", { class: "seance-vocab seance-voix" }, parent);
+    const sum = e("summary", { text: "🗣 Voix des joueurs" }, d);
+    e("p", { class: "aide", text: "Chaque personne enregistre 20 secondes de sa voix une seule fois. L'analyse reconnaît ensuite qui parle dans l'audio de la séance. Une empreinte vocale est une donnée personnelle : demande l'accord de chacun. Elle est gardée dans ta zone privée, et l'extrait audio est effacé dès que l'empreinte est créée." }, d);
+    if (!AUDIO_OK) { e("p", { class: "alerte-texte", text: "Ce navigateur ne peut pas enregistrer de l'audio." }, d); return; }
+    const liste = e("div", { class: "seance-voix-liste" }, d);
+    async function remplir() {
+      liste.textContent = "Chargement…";
+      const vs = await listeVoix();
+      liste.textContent = "";
+      sum.textContent = `🗣 Voix des joueurs (${vs.length})`;
+      if (!vs.length) e("p", { class: "aide", text: "Aucune voix enregistrée." }, liste);
+      vs.forEach(v => {
+        const r = e("div", { class: "seance-joueur" }, liste);
+        e("b", { text: v.nom }, r);
+        e("small", { text: "enregistrée le " + new Date(v.quand).toLocaleDateString("fr-CA") }, r);
+        const sup = btn(r, "Supprimer", async () => { if (sup.dataset.c !== "1") { sup.dataset.c = "1"; sup.textContent = "Confirmer"; return; } await (await db()).doc("secrets/voix/" + v.id).delete(); remplir(); }, "btn mini");
+      });
+    }
+    remplir();
+    e("h3", { text: "Ajouter ou remplacer une voix" }, d);
+    const T0 = ctx.table ? ctx.table() : {};
+    const noms = [...new Set([T0.mj, ...((T0.prepa && T0.prepa.joueurs) || []).map(j => j.joueur), ...(ctx.pjs ? ctx.pjs().map(p => p.joueur) : [])].map(n => String(n || "").trim()).filter(Boolean))];
+    const lab = e("label", { class: "champ" }, d); e("span", { text: "Nom de la personne (le même que dans « Qui était à la table ? »)" }, lab);
+    const liste2 = "lc-noms-voix-" + Math.random().toString(36).slice(2, 7);
+    const iNom = e("input", { type: "text", list: liste2, placeholder: "Marc" }, lab);
+    const dl = e("datalist", { id: liste2 }, d); noms.forEach(n => e("option", { value: n }, dl));
+    const lecture = e("p", { class: "seance-total", text: TEXTE_VOIX, hidden: true }, d);
+    const b = e("div", { class: "barre" }, d); const msg = e("span", { class: "aide" }, b);
+    const go = btn(b, "🎙 Enregistrer 20 secondes", async () => {
+      const nom = iNom.value.trim(); if (!nom) { msg.textContent = "Écris d'abord le nom de la personne."; return; }
+      go.disabled = true; lecture.hidden = false;
+      try {
+        const { blob, ext } = await enregistrerExtrait(20, s => { go.textContent = `● ${s} s… parle normalement`; });
+        go.textContent = "Création de l'empreinte…"; lecture.hidden = true;
+        const vs = await listeVoix(); const deja = vs.find(v => memeNom(v.nom, nom));
+        const id = deja ? deja.id : slug(nom) + "-" + Date.now().toString(36).slice(-4);
+        const fichier = `voix/${id}.${ext}`;
+        await televerser(fichier, blob);
+        const r = await fonction("audio-seance", { action: "empreinte", id, nom, fichier });
+        msg.textContent = r.ok ? `Voix de ${nom} enregistrée ✓` : "Empreinte impossible : " + r.message;
+        if (r.ok) { iNom.value = ""; remplir(); }
+      } catch (x) { msg.textContent = "Enregistrement impossible : " + (x.message || "micro refusé"); }
+      lecture.hidden = true; go.disabled = false; go.textContent = "🎙 Enregistrer 20 secondes";
+    }, "btn or");
   }
 
   // ---------- section dans la page Campagne ----------
   async function section(parent, ctx) {
     const s = e("section", { class: "seances" }, parent);
     e("h2", { text: "Séances enregistrées" }, s);
-    e("p", { class: "aide", text: "Pendant la partie, l'app retranscrit ce qui se dit autour de la table. À la fin, l'analyse propose les mises à jour de la campagne et signale les écarts avec ce qui a été saisi. Tu valides tout. Préviens tes joueurs qu'ils sont enregistrés." }, s);
-    if (!Reco) e("p", { class: "alerte-texte", text: "Ce navigateur ne permet pas la dictée : utilise Chrome, Edge ou Safari sur l'appareil qui enregistre." }, s);
+    e("p", { class: "aide", text: AUDIO_OK
+      ? "Pose le téléphone au centre de la table, branché, écran allumé et cette page ouverte. L'app enregistre l'audio ; à l'analyse, elle reconnaît qui parle (voix des joueurs ci-dessous), retranscrit, puis propose les mises à jour de la campagne. Tu valides tout. Préviens tes joueurs qu'ils sont enregistrés."
+      : "Pendant la partie, l'app retranscrit ce qui se dit autour de la table. À la fin, l'analyse propose les mises à jour de la campagne et signale les écarts avec ce qui a été saisi. Tu valides tout. Préviens tes joueurs qu'ils sont enregistrés." }, s);
+    if (!Reco && !AUDIO_OK) e("p", { class: "alerte-texte", text: "Ce navigateur ne peut pas enregistrer : utilise Chrome, Edge ou Safari sur l'appareil qui enregistre." }, s);
     const r = e("div", { class: "barre" }, s);
     if (REC.actif && REC.chemin && REC.chemin.startsWith(ctx.campagne + "/")) e("span", { class: "badge", text: "● Enregistrement en cours" }, r);
-    else if (Reco) btn(r, "🎙 Démarrer l'enregistrement de la séance", () => { demarrer(ctx.campagne, ctx.nom); ctx.rafraichir(); }, "btn or");
+    else if (Reco || AUDIO_OK) btn(r, "🎙 Démarrer l'enregistrement de la séance", async () => { await demarrer(ctx.campagne, ctx.nom); ctx.rafraichir(); }, "btn or");
+    sectionVoix(s, ctx);
     sectionVocab(s, ctx);
     const l = e("div", { class: "seances-liste" }, s);
     l.textContent = "Chargement…";
@@ -140,17 +308,61 @@
       const f = e("div", { class: "seance" }, l);
       const t = e("div", {}, f);
       e("b", { text: new Date(x.debut).toLocaleString("fr-CA", { dateStyle: "medium", timeStyle: "short" }) }, t);
-      e("small", { text: ` · ${duree((x.fin || x.debut) - x.debut)} · ${(x.segments || []).length} phrases · ${({ enregistrement: "en cours", terminee: "à analyser", analysee: "analysée" })[x.statut] || x.statut}` }, t);
+      const enCours = REC.actif && REC.chemin === x.chemin;
+      const statutX = x.statut === "enregistrement" && !enCours && x.audio ? "terminee" : x.statut;
+      e("small", { text: ` · ${duree((x.fin || x.debut) - x.debut)}${x.audio ? ` · 🎙 ${x.audio.minutes || "?"} min d'audio` : ""} · ${(x.segments || []).length} phrases${x.audio && x.audio.transcrit ? " · voix identifiées" : ""} · ${({ enregistrement: "en cours", terminee: "à analyser", transcription: "transcription en cours", transcrite: "à analyser", analysee: "analysée" })[statutX] || statutX}` }, t);
       const a = e("div", { class: "barre" }, f);
       if (x.analyse) btn(a, "Voir l'analyse", () => revision(x, ctx), "btn or");
       if (x.statut !== "enregistrement" || !(REC.actif && REC.chemin === x.chemin)) {
         btn(a, x.analyse ? "Réanalyser" : "Analyser avec Claude", () => preparer(x, ctx), x.analyse ? "btn" : "btn or");
       }
       const d = e("details", { class: "seance-transcription" }, f); e("summary", { text: "Transcription" }, d);
-      d.addEventListener("toggle", () => { if (d.open && d.children.length === 1) { const vc = lireVocab(ctx.vocabulaire ? ctx.vocabulaire() : ""); e("div", { class: "corps", text: (x.segments || []).map(s => `[${new Date(s.t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" })}] ${corriger(s.texte, vc)}`).join("\n") || "(vide)" }, d); } });
+      d.addEventListener("toggle", () => { if (d.open && d.children.length === 1) vueTranscription(d, x, ctx); });
       const sup = btn(a, "Supprimer", async () => { if (sup.dataset.c !== "1") { sup.dataset.c = "1"; sup.textContent = "Confirmer"; return; } await (await db()).doc(x.chemin).delete(); ctx.rafraichir(); }, "btn mini");
     });
   }
+  // ---------- transcription : qui parle, et filtre par nature du passage ----------
+  const hhmm = t => new Date(t).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const NATURES = { jeu: "En jeu", meta: "Méta", blague: "Blagues", hors_sujet: "Hors sujet", pause: "Pause" };
+  function natureDe(seg, A) {
+    const h = hhmm(seg.t);
+    const p = ((A && A.hors_jeu) || []).find(x => x.debut && h >= x.debut && h <= (x.fin || x.debut));
+    return p ? p.nature : "jeu";
+  }
+  function nomVoix(qui, A) {
+    const v = ((A && A.voix_inconnues) || []).find(x => x.etiquette === qui);
+    if (!v) return qui;
+    return `${v.attribution}${v.personnages && v.personnages.length ? " (" + v.personnages.join(", ") + ")" : ""}`;
+  }
+  function vueTranscription(d, x, ctx) {
+    const vc = lireVocab(ctx.vocabulaire ? ctx.vocabulaire() : "");
+    const segs = x.segments || [];
+    const A = x.analyse;
+    let filtre = "tout";
+    if (A && (A.hors_jeu || []).length) {
+      const b = e("div", { class: "barre seance-filtres" }, d);
+      const boutons = {};
+      ["tout", ...Object.keys(NATURES)].forEach(k => {
+        const n = k === "tout" ? segs.length : segs.filter(sg => natureDe(sg, A) === k).length;
+        if (k !== "tout" && !n) return;
+        boutons[k] = btn(b, `${k === "tout" ? "Tout" : NATURES[k]} (${n})`, () => { filtre = k; Object.entries(boutons).forEach(([j, bb]) => bb.classList.toggle("or", j === k)); afficher(); }, "btn mini" + (k === "tout" ? " or" : ""));
+      });
+    } else if (segs.length) e("p", { class: "aide", text: "Après l'analyse, tu pourras filtrer les passages en jeu, méta, blagues et hors sujet." }, d);
+    const corps = e("div", { class: "corps seance-texte" }, d);
+    function afficher() {
+      corps.innerHTML = "";
+      const vis = segs.filter(sg => filtre === "tout" || natureDe(sg, A) === filtre);
+      if (!vis.length) { corps.textContent = "(vide)"; return; }
+      vis.forEach(sg => {
+        const l = e("div", { class: "seance-ligne" + (A && natureDe(sg, A) !== "jeu" ? " hors" : "") }, corps);
+        e("time", { text: hhmm(sg.t) }, l);
+        if (sg.qui) e("b", { class: "seance-qui", text: nomVoix(sg.qui, A) + " : " }, l);
+        l.appendChild(document.createTextNode(corriger(sg.texte, vc)));
+      });
+    }
+    afficher();
+  }
+
   // ---------- préparation : composition de la table avant l'analyse ----------
   function preparer(x, ctx) {
     const pjs = ctx.pjs ? ctx.pjs() : [], pnj = ctx.pnj ? ctx.pnj() : [];
@@ -167,6 +379,12 @@
 
     const lm = e("label", { class: "champ" }, box); e("span", { text: "Maître du jeu" }, lm);
     const iMj = e("input", { type: "text", placeholder: "Ton prénom (facultatif)", value: avant.mj || T0.mj || "" }, lm);
+    // Indique, pour chaque nom, si une empreinte vocale existe (même orthographe que dans « Voix des joueurs »).
+    let VOIX = [];
+    const marques = [];
+    const marque = (input, parent) => { const m = e("small", { class: "seance-voix-ok" }, parent); marques.push([input, m]); input.addEventListener("input", majMarques); return m; };
+    function majMarques() { marques.forEach(([i, m]) => { const n = i.value.trim(); const ok = n && VOIX.some(v => memeNom(v.nom, n)); m.textContent = !x.audio || !n ? "" : ok ? "🗣 voix connue" : "pas de voix enregistrée"; m.classList.toggle("non", !ok); }); }
+    marque(iMj, lm);
 
     e("h3", { text: "Joueurs présents" }, box);
     const lignes = [];
@@ -177,6 +395,7 @@
       c.checked = toutCoche || presents.has(p.id);
       e("b", { text: p.nom }, l);
       const j = e("input", { type: "text", placeholder: "Joué par…", value: presents.get(p.id) || p.joueur || "", "aria-label": "Joueur de " + p.nom }, d);
+      marque(j, d);
       c.onchange = () => { j.disabled = !c.checked; compte(); }; j.disabled = !c.checked;
       lignes.push({ p, c, j });
     });
@@ -187,6 +406,15 @@
     const la = e("label", { class: "champ" }, box); e("span", { text: "Personnes présentes qui ne jouent pas" }, la);
     const ia = e("input", { type: "number", min: "0", value: String(avant.autres || 0) }, la); ia.oninput = () => compte();
     const total = e("p", { class: "seance-total" }, box);
+    let refaire = null;
+    if (x.audio) {
+      e("h3", { text: "Audio de la séance" }, box);
+      e("p", { class: "aide", text: x.audio.transcrit
+        ? "La transcription avec les voix est déjà faite. Refais-la seulement si tu as ajouté des voix ou corrigé les noms des joueurs."
+        : "L'audio sera d'abord transcrit et chaque réplique attribuée à une personne (quelques minutes pour une longue séance), puis analysé. Les voix inconnues sont le plus souvent toi qui joues un PNJ : Claude les attribue." }, box);
+      if (x.audio.transcrit) { const l = e("label", { class: "perso-comp" }, box); refaire = e("input", { type: "checkbox" }, l); e("span", { text: "Refaire la transcription audio" }, l); }
+      listeVoix().then(v => { VOIX = v; majMarques(); });
+    }
 
     e("h3", { text: "PNJ (tous joués par toi)" }, box);
     const dp = e("details", {}, box); e("summary", { text: `${pnj.length} PNJ de l'histoire ${pnj.length > 1 ? "seront transmis" : "sera transmis"}` }, dp);
@@ -215,13 +443,42 @@
     const go = btn(bas, "Lancer l'analyse", async () => {
       const t = lire();
       if (!t.joueurs.length) { msg.textContent = "Indique au moins un joueur présent."; return; }
-      go.disabled = true; go.textContent = "Analyse en cours… (1 à 2 min)"; msg.textContent = "";
+      go.disabled = true; msg.textContent = "";
       try { if (ctx.memoriserPrepa) await ctx.memoriserPrepa(t); } catch (er) {}
+      if (x.audio && (!x.audio.transcrit || (refaire && refaire.checked))) {
+        const tr = await transcrire(x, t, texte => { go.textContent = texte; });
+        if (!tr.ok) { go.disabled = false; go.textContent = "Lancer l'analyse"; msg.textContent = tr.message; ctx.rafraichir(); return; }
+      }
+      go.textContent = "Analyse en cours… (1 à 2 min)";
       const res = await analyser(x.chemin, t);
       if (res.ok) { fond.remove(); revision({ ...x, table: t, analyse: res.analyse, statut: "analysee" }, ctx); ctx.rafraichir(); }
       else { go.disabled = false; go.textContent = "Lancer l'analyse"; msg.textContent = res.message; }
     }, "btn or");
     btn(bas, "Annuler", () => fond.remove(), "btn");
+  }
+
+  // Transcription audio : envoi aux services, puis vérification toutes les 10 s jusqu'à la fin.
+  async function transcrire(x, table, progres) {
+    try {
+      if (!x.audio.fichier) { progres("Réunion des morceaux d'audio…"); await assembler(x); }
+    } catch (er) { return { ok: false, message: "Audio incomplet : " + er.message }; }
+    const enCours = x.statut === "transcription" && x.audio.jobs && !x.audio.transcrit && Date.now() - x.audio.jobs.lance < 3 * 3600000;
+    if (!enCours || x.audio.transcrit) {
+      progres("Envoi de l'audio…");
+      const r = await fonction("audio-seance", { action: "lancer", seance: x.chemin, table });
+      if (!r.ok) return { ok: false, message: "Transcription impossible : " + r.message };
+      x.statut = "transcription"; x.audio = { ...x.audio, jobs: { lance: Date.now() }, transcrit: null };
+    }
+    const depart = Date.now();
+    while (Date.now() - depart < 45 * 60000) {
+      await new Promise(ok => setTimeout(ok, 10000));
+      const r = await fonction("audio-seance", { action: "etat", seance: x.chemin });
+      if (!r.ok) { if (r.fini) x.statut = "terminee"; return { ok: false, message: "Transcription impossible : " + r.message }; }
+      if (r.fini) { x.audio.transcrit = Date.now(); return { ok: true }; }
+      const m = Math.round((Date.now() - depart) / 60000);
+      progres(`Transcription… ${r.etapes && r.etapes.voix ? "voix ✓" : "voix en cours"} · ${r.etapes && r.etapes.texte ? "texte ✓" : "texte en cours"}${m ? ` · ${m} min` : ""}`);
+    }
+    return { ok: false, message: "La transcription prend plus de 45 minutes. Reviens plus tard et relance l'analyse : elle reprendra où elle en est." };
   }
 
   async function analyser(chemin, table) {
@@ -248,6 +505,14 @@
     if (x.table && x.table.joueurs) {
       const n = x.table.joueurs.length;
       e("p", { class: "seance-total", text: `Table : ${x.table.mj || "MJ"} (MJ, joue tous les PNJ) + ${n} joueur${n > 1 ? "s" : ""} : ` + x.table.joueurs.map(j => `${j.joueur || "?"} (${j.personnage || "?"})`).join(", ") }, box);
+    }
+    // Voix inconnues attribuées par Claude
+    const vi = A.voix_inconnues || [];
+    if (vi.length) {
+      const dv = e("details", { class: "seance-horsjeu" }, box);
+      e("summary", { text: `🗣 Voix inconnues attribuées (${vi.length})` }, dv);
+      const ul = e("ul", {}, dv);
+      vi.forEach(v => { const li = e("li", {}, ul); e("b", { text: `${v.etiquette} → ${v.attribution}` }, li); li.appendChild(document.createTextNode((v.personnages && v.personnages.length ? " · joue " + v.personnages.join(", ") : "") + (v.raison ? " · " + v.raison : ""))); });
     }
     // Alertes
     const al = A.alertes || [];

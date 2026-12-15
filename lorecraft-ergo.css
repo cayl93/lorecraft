@@ -546,3 +546,13 @@ html.salle-ouverte { overflow: hidden; }
 .perso-invite-pj { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 4px; }
 .perso-invite-pj select { max-width: 240px; }
 .perso-dm { margin: 4px 0 8px; color: var(--suno); font-weight: 600; }
+/* Séances : transcription avec les voix */
+.seance-texte { white-space: normal; font-size: 13.5px; max-height: 50vh; overflow: auto; }
+.seance-ligne { padding: 2px 0; line-height: 1.45; }
+.seance-ligne time { color: var(--brume); font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.seance-ligne.hors { opacity: .6; }
+.seance-qui { color: var(--suno); }
+.seance-filtres { margin: 6px 0; flex-wrap: wrap; }
+.seance-voix-ok { font-size: 12px; color: #9ccc65; }
+.seance-voix-ok.non { color: var(--brume); }
+.seance-voix .seance-joueur small { color: var(--brume); }
