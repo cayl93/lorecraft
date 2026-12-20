@@ -173,7 +173,8 @@ class Carte:
                 p0=seg[len(seg)//2]; q=p0+Nn[len(seg)//2]*6
                 if 0<=int(q[1]*K)<Mt.shape[0] and 0<=int(q[0]*K)<Mt.shape[1] and Mt[int(q[1]*K),int(q[0]*K)]: Nn=-Nn
                 dent=[tuple(p+Nn[k]*(2.2*abs(math.sin(k*.9))+rr.uniform(-.6,.6))) for k,p in enumerate(seg)]
-                pinceau(c,dent,2.4,encre,.8,rr,(.15,.15))
+                pinceau(c,dent,2.6,encre,.85,rr,(.15,.15))
+                pinceau(c,[tuple(np.array(p)-Nn[k]*3.2) for k,p in enumerate(dent)],1.6,encre,.65,rr,(.2,.2))
                 for k in range(2,len(seg)-2,4):   # petites hachures vers l'extérieur
                     p=seg[k]; e=p+Nn[k]*rr.uniform(4,7)
                     pinceau(c,[tuple(p),tuple(e)],1.5,encre,.55,None,(0,.9))
