@@ -13,6 +13,12 @@ python3 carto.py fiches/crystalsong.json sortie.jpg
 
 Le rendu prend environ 5 secondes. Le script écrit aussi `sortie-reperes.json` : la liste des lieux nommés avec leurs coordonnées normalisées (0 à 1), prête à devenir des repères dans l'onglet Carte.
 
+## Peindre la carte avec l'IA (essai)
+
+1. `python3 carto.py fiches/crystalsong.json exemples/crystalsong-plan.jpg --mode plan` : terrain seul, sans monuments ni textes.
+2. Ouvrir [peindre_carte.ipynb dans Colab](https://colab.research.google.com/github/cayl93/lorecraft/blob/main/outils/cartes/peindre_carte.ipynb) (GPU T4 gratuit) : Stable Diffusion XL repeint le plan, ControlNet garde la disposition, IP-Adapter reprend le style de `reference.jpg`.
+3. `python3 carto.py fiches/crystalsong.json finale.jpg --mode habiller --fond carte_peinte.png` : pose monuments, noms, bannière et cadre sur l'image peinte.
+
 ## La fiche
 
 Toutes les coordonnées sont normalisées : `[x, y]` entre 0 et 1, origine en haut à gauche.

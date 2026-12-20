@@ -331,10 +331,30 @@ class Carte:
         # vignette
         v=np.clip(1-((s.X-.5)**2+(s.Y-.5)**2)*.5,0,1); a*=v[...,None]**.6
         s.final=np.clip(a,0,255).astype(np.uint8)
-    def rendre(s,sortie):
-        s.papier(); s.zones(); s.reserver_lieux(); s.rivieres(); s.routes(); s.falaises(); s.relief(); s.bords_brules()
-        s.pil(); s.lieux(); s.etiquettes(); s.cadre(); s.finition()
-        cv2.imwrite(sortie,s.final,[cv2.IMWRITE_JPEG_QUALITY,92])
-        json.dump(s.reperes,open(os.path.splitext(sortie)[0]+'-reperes.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+    def rendre(s,sortie,mode='complet',fond=None):
+        """mode : complet (tout), plan (terrain seul, à faire peindre), habiller (monuments et textes posés sur l'image peinte `fond`)."""
+        if mode=='habiller':
+            img=cv2.imread(fond); s.img=cv2.resize(img,(s.W,s.H),interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
+            s.papier_bord_seul()
+        else:
+            s.papier(); s.zones(); s.reserver_lieux(); s.rivieres(); s.routes(); s.falaises(); s.relief(); s.bords_brules()
+        s.pil()
+        if mode!='plan':
+            s.lieux(); s.etiquettes(); s.cadre()
+        if mode=='habiller':
+            s.final=cv2.cvtColor(np.array(s.P.convert('RGB')),cv2.COLOR_RGB2BGR)
+        else:
+            s.finition()
+        cv2.imwrite(sortie,s.final,[cv2.IMWRITE_JPEG_QUALITY,93])
+        if mode!='plan':
+            json.dump(s.reperes,open(os.path.splitext(sortie)[0]+'-reperes.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+    def papier_bord_seul(s):
+        s.n2=s.fbm(50,(80,30,12,5),(1,.6,.4,.3))
 if __name__=='__main__':
-    Carte(charger(sys.argv[1])).rendre(sys.argv[2])
+    import argparse
+    ap=argparse.ArgumentParser(description='Générateur de cartes Lorecraft')
+    ap.add_argument('fiche'); ap.add_argument('sortie')
+    ap.add_argument('--mode',choices=['complet','plan','habiller'],default='complet')
+    ap.add_argument('--fond',help="image peinte à habiller (mode habiller)")
+    a=ap.parse_args()
+    Carte(charger(a.fiche)).rendre(a.sortie,a.mode,a.fond)
