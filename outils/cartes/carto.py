@@ -127,62 +127,60 @@ class Carte:
             w=w-np.linspace(w[0],w[-1],len(P)); w=w/(np.abs(w).max()+1e-6)*rv.get('meandres',28)
             P=P+N*w[:,None]
             t=np.linspace(0,1,len(P)); w0,w1=rv.get('largeur',[8,24])
-            larg=(w0+(w1-w0)*t**.6)*(1+.08*np.sin(t*23+i))
+            vr=cv2.GaussianBlur(np.random.default_rng(s.seed+40+i).normal(0,1,(len(P),1)).astype(np.float32),(1,0),sigmaX=0,sigmaY=25).ravel()
+            larg=(w0+(w1-w0)*t**.6)*(1+.9*vr/(np.abs(vr).max()+1e-6)*.3)
             for p,l in zip(P,larg): cv2.circle(M,(int(p[0]*K),int(p[1]*K)),max(1,int(l*K/2)),255,-1,cv2.LINE_AA)
             if 'lac' in rv:   # goutte allongée dans le prolongement de la rivière
                 L=rv['lac']; rx,ry=L['rx']*s.W,L['ry']*s.H
                 v=P[-1]-P[-25]; v/=np.linalg.norm(v)+1e-6; ang=math.degrees(math.atan2(v[1],v[0]))
                 c0=P[-1]+v*rx*.75
-                cv2.ellipse(M,(int(c0[0]*K),int(c0[1]*K)),(int(rx*1.3*K),int(ry*1.1*K)),ang,0,360,255,-1,cv2.LINE_AA)
+                cv2.ellipse(M,(int(c0[0]*K),int(c0[1]*K)),(int(rx*1.1*K),int(ry*.9*K)),ang,0,360,255,-1,cv2.LINE_AA)
                 for f in np.linspace(0,1,12):   # col de la goutte, sans étranglement
-                    q=P[-1]+v*rx*.75*f; cv2.circle(M,(int(q[0]*K),int(q[1]*K)),int((larg[-1]/2+(ry*1.1-larg[-1]/2)*f**2)*K),255,-1,cv2.LINE_AA)
+                    q=P[-1]+v*rx*.75*f; cv2.circle(M,(int(q[0]*K),int(q[1]*K)),int((larg[-1]/2+(ry*.9-larg[-1]/2)*f**2)*K),255,-1,cv2.LINE_AA)
             traces.append(P)
         if not traces: return
         M=cv2.morphologyEx(M,cv2.MORPH_CLOSE,np.ones((9,9),np.uint8))
         M=(cv2.GaussianBlur(M,(0,0),3*K)>127).astype(np.uint8)*255
+        # berges irrégulières : petite déformation par bruit
+        dx=cv2.resize((s.fbm(620,(18,7),(1,.5))-.5)*2*2.2*K,(s.W*K,s.H*K)); dy=cv2.resize((s.fbm(625,(18,7),(1,.5))-.5)*2*2.2*K,(s.W*K,s.H*K))
+        gy,gx=np.mgrid[0:s.H*K,0:s.W*K].astype(np.float32)
+        M=cv2.remap(M,gx+dx,gy+dy,cv2.INTER_LINEAR); M=(M>127).astype(np.uint8)*255
         m=cv2.resize(M,(s.W,s.H),interpolation=cv2.INTER_AREA).astype(np.float32)/255
         rv0=s.f['rivieres'][0]
-        # 1. eau : teinte sauge-parchemin, grain, ombre douce le long des berges
+        # 1. eau : beige chaud grainé (comme le parchemin), assombri juste au bord
         n=s.fbm(612,(40,14,5),(1,.6,.4)); dist=cv2.distanceTransform((m>.5).astype(np.uint8),cv2.DIST_L2,5)
-        eau=np.array(rv0.get('couleur',[198,196,170])[::-1],np.float32)
-        col=eau[None,None,:]*(0.92+0.14*n[...,None])
-        rim=np.clip(1-dist/5,0,1)[...,None]
-        col=col*(1-rim)+np.array([88,118,138],np.float32)[None,None,:]*rim*.55+col*rim*.45   # liseré olive-brun le long des berges
+        eau=np.array(rv0.get('couleur',[180,162,138])[::-1],np.float32)
+        col=eau[None,None,:]*(0.93+0.12*n[...,None])
+        rim=np.clip(1-dist/3.5,0,1)[...,None]
+        col=col*(1-rim*.28)
         s.img=s.img*(1-m[...,None])+col*m[...,None]
-        # 2. contours (berge fine) et talus dentelé
-        sf,c=s.surface(); rr=random.Random(s.seed+77)
-        encre=[v/255 for v in rv0.get('encre',[96,64,36])]
-        def contours(masque):
-            cs,_=cv2.findContours(masque,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)
-            return [cc[:,0,:].astype(np.float32)/K for cc in cs if len(cc)>40]
-        bord_ok=lambda p: s.bord[int(min(s.H-1,p[1])),int(min(s.W-1,p[0]))]>.05
-        for C in contours(M):
-            C=C[::3]
-            for j in range(0,len(C)-1,30):
-                seg=[tuple(p) for p in C[j:j+31] if bord_ok(p)]
-                if len(seg)>3: pinceau(c,seg,2.4,encre,.9,rr,(.05,.05))
-        ecart=rv0.get('talus',13)
-        Mt=cv2.dilate(M,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*ecart*K+1,2*ecart*K+1)))
-        for C in contours(Mt):
-            C=C[::3]; nC=len(C)
-            for j in range(0,nC-1,24):
-                seg=C[j:j+25]
-                if len(seg)<4 or not all(bord_ok(p) for p in seg[::6]): continue
-                d=np.gradient(seg,axis=0); Nn=np.stack([d[:,1],-d[:,0]],1); Nn/=np.linalg.norm(Nn,axis=1,keepdims=True)+1e-6
-                # côté extérieur : celui qui s'éloigne de l'eau
-                p0=seg[len(seg)//2]; q=p0+Nn[len(seg)//2]*6
-                if 0<=int(q[1]*K)<Mt.shape[0] and 0<=int(q[0]*K)<Mt.shape[1] and Mt[int(q[1]*K),int(q[0]*K)]: Nn=-Nn
-                dent=[tuple(p+Nn[k]*(2.2*abs(math.sin(k*.9))+rr.uniform(-.6,.6))) for k,p in enumerate(seg)]
-                pinceau(c,dent,2.6,encre,.85,rr,(.15,.15))
-                pinceau(c,[tuple(np.array(p)-Nn[k]*3.2) for k,p in enumerate(dent)],1.6,encre,.65,rr,(.2,.2))
-                for k in range(2,len(seg)-2,4):   # petites hachures vers l'extérieur
-                    p=seg[k]; e=p+Nn[k]*rr.uniform(4,7)
-                    pinceau(c,[tuple(p),tuple(e)],1.5,encre,.55,None,(0,.9))
-        s.composer(sf)
-        # bande ombrée entre la berge et le talus
-        bande=(cv2.resize(Mt,(s.W,s.H))>0).astype(np.float32)-(m>.5)
-        bande=cv2.GaussianBlur(np.clip(bande,0,1),(0,0),1.5)
-        s.img=s.lerp(s.img,[95,70,55],bande*.18)
+        # 2. berge : trait brun sombre doux (3 px) puis halo fauve clair à l'extérieur, irrégulier
+        bin_=(m>.5).astype(np.uint8)
+        jit=(s.fbm(613,(12,5),(1,.5))-.5)
+        e1=cv2.dilate(bin_,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(7,7))).astype(np.float32)
+        e2=cv2.dilate(bin_,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(13,13))).astype(np.float32)
+        trait=np.clip(cv2.GaussianBlur(e1-bin_,(0,0),.9)*(1+jit*.8),0,1)
+        # ombre plus épaisse sur la berge basse/gauche (lumière venant du haut à droite)
+        dec=np.roll(np.roll(bin_,-3,1),3,0)
+        ombre=np.clip(cv2.GaussianBlur(np.clip(cv2.dilate(dec,np.ones((3,3),np.uint8)).astype(np.float32)-cv2.dilate(bin_,np.ones((3,3),np.uint8)),0,1),(0,0),1.2),0,1)
+        trait=np.maximum(trait,ombre*.9)
+        halo=np.clip(cv2.GaussianBlur(e2-e1,(0,0),1.3),0,1)
+        s.img=s.lerp(s.img,rv0.get('halo',[150,118,98]),halo*.55)
+        s.img=s.lerp(s.img,rv0.get('encre',[95,62,48]),trait*.9)
+        Mt=cv2.resize(e2.astype(np.uint8)*255,(s.W*K,s.H*K),interpolation=cv2.INTER_NEAREST)
+        ecart=rv0.get('talus',0)
+        if ecart:   # talus dentelé facultatif, à distance de la rivière
+            sf,c=s.surface(); rr=random.Random(s.seed+77); encre=[v/255 for v in rv0.get('encre',[95,62,48])]
+            Mt=cv2.dilate(M,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*ecart*K+1,2*ecart*K+1)))
+            bord_ok=lambda p: s.bord[int(min(s.H-1,p[1])),int(min(s.W-1,p[0]))]>.05
+            cs,_=cv2.findContours(Mt,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)
+            for cc in cs:
+                C=(cc[:,0,:].astype(np.float32)/K)[::3]
+                for j in range(0,len(C)-1,24):
+                    seg=C[j:j+25]
+                    if len(seg)<4 or not all(bord_ok(p) for p in seg[::6]): continue
+                    pinceau(c,[tuple(p) for p in seg],2.4,encre,.8,rr,(.15,.15))
+            s.composer(sf)
         # 3. zones réservées
         mi=(cv2.resize(Mt,(s.W,s.H))>0).astype(np.uint8)
         s.interdit|=cv2.dilate(mi,np.ones((25,25),np.uint8))
