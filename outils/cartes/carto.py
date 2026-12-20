@@ -376,6 +376,13 @@ class Carte:
         cv2.imwrite(sortie,s.final,[cv2.IMWRITE_JPEG_QUALITY,93])
         if mode=='plan_ia':
             cv2.imwrite(os.path.splitext(sortie)[0]+'-hauteurs.png',s.hauteurs)
+            # masque des forêts (blanc), rivières et lacs exclus : pour repeindre les forêts seules
+            fo=np.zeros((s.H,s.W),np.float32)
+            for i,z in enumerate(s.f.get('zones',[])):
+                if z.get('feuillage') or z.get('sans_relief'): fo=np.maximum(fo,s.masque_poly(z['forme'],z.get('deforme',45),z.get('flou',14),200+i*13))
+            fo=np.clip((fo-.35)/.3,0,1)
+            if hasattr(s,'interdit_eau'): fo*=1-cv2.GaussianBlur(cv2.dilate(s.interdit_eau.astype(np.float32),np.ones((15,15))),(0,0),3)
+            cv2.imwrite(os.path.splitext(sortie)[0]+'-forets.png',(np.clip(fo,0,1)*255).astype(np.uint8))
         if mode not in ('plan','plan_ia'):
             json.dump(s.reperes,open(os.path.splitext(sortie)[0]+'-reperes.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
     def papier_bord_seul(s):
