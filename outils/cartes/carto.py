@@ -414,7 +414,10 @@ class Carte:
         habiller (monuments, noms et cadre posés sur l'image peinte `fond`)."""
         s.mode=mode
         if mode=='habiller':
-            img=cv2.imread(fond); s.img=cv2.resize(img,(s.W,s.H),interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
+            img=cv2.imread(fond); img=cv2.resize(img,(s.W,s.H),interpolation=cv2.INTER_LANCZOS4)
+            if getattr(s,'style',False):
+                from style import styliser; img=styliser(img)
+            s.img=img.astype(np.float32)
             s.papier_bord_seul()
             if getattr(s,'eau',False): s.rivieres()   # redessine l'eau par-dessus l'image peinte
         else:
@@ -426,6 +429,8 @@ class Carte:
             s.lieux(); s.etiquettes(); s.cadre()
         if mode=='habiller':
             s.final=cv2.cvtColor(np.array(s.P.convert('RGB')),cv2.COLOR_RGB2BGR)
+            if getattr(s,'style',False):
+                from style import grain_final; s.final=grain_final(s.final)
         else:
             s.finition()
         cv2.imwrite(sortie,s.final,[cv2.IMWRITE_JPEG_QUALITY,93])
@@ -450,6 +455,7 @@ if __name__=='__main__':
     ap.add_argument('fiche'); ap.add_argument('sortie')
     ap.add_argument('--mode',choices=['complet','plan','plan_ia','habiller'],default='complet')
     ap.add_argument('--fond',help="image peinte à habiller (mode habiller)")
+    ap.add_argument('--style',action='store_true',help="retouche le fond peint dans le style de la carte originale (mode habiller)")
     ap.add_argument('--eau',action='store_true',help="redessine rivières et lacs sur l'image peinte (mode habiller)")
     a=ap.parse_args()
-    k=Carte(charger(a.fiche)); k.eau=a.eau; k.rendre(a.sortie,a.mode,a.fond)
+    k=Carte(charger(a.fiche)); k.eau=a.eau; k.style=a.style; k.rendre(a.sortie,a.mode,a.fond)
