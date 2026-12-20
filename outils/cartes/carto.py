@@ -151,6 +151,9 @@ class Carte:
             cv2.polylines(m,[P.astype(np.int32)],False,1,int(w1+40))
             if 'lac' in rv: cv2.ellipse(m,(int(cx),int(cy)),(int(rx+30),int(ry+30)),0,0,360,1,-1)
             s.interdit|=m
+            e=np.zeros((s.H,s.W),np.uint8); cv2.polylines(e,[P.astype(np.int32)],False,1,int(w1*.9))
+            if 'lac' in rv: cv2.ellipse(e,(int(cx),int(cy)),(int(rx),int(ry)),0,0,360,1,-1)
+            s.interdit_eau=(getattr(s,'interdit_eau',0)|e) if hasattr(s,'interdit_eau') else e
         s.composer(sf)
     # ---------- routes ----------
     def routes(s):
@@ -215,9 +218,31 @@ class Carte:
                     x2,y2=x+s.r.uniform(-pas*.6,pas*.6),y+s.r.uniform(-pas*.5,pas*.5)
                     if ok(x2,y2) and zm[int(y2),int(x2)]>.5 and not occ[int(y2),int(x2)] and s.r.random()<rp.get('densite',.8):
                         ms.append((x2,y2,t*s.r.uniform(.75,1.15))); cv2.circle(occ,(int(x2),int(y2)),int(t*.3),1,-1)
+        s.ms=ms
+        if getattr(s,'mode','')=='plan_ia': return s.relief_doux(ms)
         sf,c=s.surface()
         for x,y,t in sorted(ms,key=lambda m:m[1]): montagne(c,x,y,t,s.r,R.get('trait',1.0)*t/90)
         s.composer(sf)
+    def relief_doux(s,ms):
+        """Pour l'IA : relief en masses floues (sans traits) + carte des hauteurs."""
+        h=np.zeros((s.H,s.W),np.float32)
+        for x,y,t in ms:   # un pic par montagne, additionnés
+            pk=np.zeros((s.H,s.W),np.float32) if False else None
+            cv2.circle(h,(int(x),int(y-t*.25)),max(2,int(t*.22)),1.0,-1)
+        h=cv2.GaussianBlur(h,(0,0),11)
+        h=np.clip(h/ (np.percentile(h[h>0.01],97) if (h>0.01).any() else 1),0,1)
+        masse=cv2.GaussianBlur(h,(0,0),22)
+        # voile gris-brun léger là où il y a du relief : l'IA y dessinera ses propres montagnes
+        s.img=s.lerp(s.img,[165,145,128],np.clip(masse*1.3,0,1)*.38)
+        s.img=s.lerp(s.img,[236,232,236],np.clip(h-.45,0,1)*.45)
+        # carte des hauteurs : relief clair, forêts à mi-hauteur, eau au plus bas
+        foret=np.zeros((s.H,s.W),np.float32)
+        for i,z in enumerate(s.f.get('zones',[])):
+            if z.get('sans_relief'): foret=np.maximum(foret,s.masque_poly(z['forme'],z.get('deforme',45),z.get('flou',14),200+i*13))
+        haut=np.clip(.12+.22*foret+.8*h,0,1)
+        eau=(s.interdit_eau if hasattr(s,'interdit_eau') else None)
+        if eau is not None: haut=haut*(1-cv2.GaussianBlur(eau.astype(np.float32),(0,0),4))
+        s.hauteurs=(haut*255).astype(np.uint8)
     # ---------- lieux (sprites) ----------
     def pil(s):
         s.P=Image.fromarray(cv2.cvtColor(np.clip(s.img,0,255).astype(np.uint8),cv2.COLOR_BGR2RGB)).convert('RGBA')
@@ -332,21 +357,27 @@ class Carte:
         v=np.clip(1-((s.X-.5)**2+(s.Y-.5)**2)*.5,0,1); a*=v[...,None]**.6
         s.final=np.clip(a,0,255).astype(np.uint8)
     def rendre(s,sortie,mode='complet',fond=None):
-        """mode : complet (tout), plan (terrain seul, à faire peindre), habiller (monuments et textes posés sur l'image peinte `fond`)."""
+        """mode : complet ; plan (terrain au trait) ; plan_ia (terrain sans traits ni routes + carte des hauteurs, pour la peinture IA) ;
+        habiller (monuments, noms et cadre posés sur l'image peinte `fond`)."""
+        s.mode=mode
         if mode=='habiller':
             img=cv2.imread(fond); s.img=cv2.resize(img,(s.W,s.H),interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
             s.papier_bord_seul()
         else:
-            s.papier(); s.zones(); s.reserver_lieux(); s.rivieres(); s.routes(); s.falaises(); s.relief(); s.bords_brules()
+            s.papier(); s.zones(); s.reserver_lieux(); s.rivieres()
+            if mode!='plan_ia': s.routes(); s.falaises()
+            s.relief(); s.bords_brules()
         s.pil()
-        if mode!='plan':
+        if mode not in ('plan','plan_ia'):
             s.lieux(); s.etiquettes(); s.cadre()
         if mode=='habiller':
             s.final=cv2.cvtColor(np.array(s.P.convert('RGB')),cv2.COLOR_RGB2BGR)
         else:
             s.finition()
         cv2.imwrite(sortie,s.final,[cv2.IMWRITE_JPEG_QUALITY,93])
-        if mode!='plan':
+        if mode=='plan_ia':
+            cv2.imwrite(os.path.splitext(sortie)[0]+'-hauteurs.png',s.hauteurs)
+        if mode not in ('plan','plan_ia'):
             json.dump(s.reperes,open(os.path.splitext(sortie)[0]+'-reperes.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
     def papier_bord_seul(s):
         s.n2=s.fbm(50,(80,30,12,5),(1,.6,.4,.3))
@@ -354,7 +385,7 @@ if __name__=='__main__':
     import argparse
     ap=argparse.ArgumentParser(description='Générateur de cartes Lorecraft')
     ap.add_argument('fiche'); ap.add_argument('sortie')
-    ap.add_argument('--mode',choices=['complet','plan','habiller'],default='complet')
+    ap.add_argument('--mode',choices=['complet','plan','plan_ia','habiller'],default='complet')
     ap.add_argument('--fond',help="image peinte à habiller (mode habiller)")
     a=ap.parse_args()
     Carte(charger(a.fiche)).rendre(a.sortie,a.mode,a.fond)
