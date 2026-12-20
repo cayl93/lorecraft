@@ -114,76 +114,78 @@ class Carte:
                 out.append(.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t**3))
         out.append(P[-1]); return np.array(out)
     def rivieres(s):
-        sf,c=s.surface()
+        """Eau dans le style de la carte originale : teinte parchemin-sauge, contour brun fin,
+        talus dentelé parallèle aux berges, lac en goutte fondu dans la rivière."""
+        from montagnes import pinceau
+        K=2; M=np.zeros((s.H*K,s.W*K),np.uint8)
+        traces=[]
         for i,rv in enumerate(s.f.get('rivieres',[])):
             P=s.spline([s.px(p) for p in rv['trace']],700)
             d=np.gradient(P,axis=0); N=np.stack([-d[:,1],d[:,0]],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-6
-            # méandres : marche aléatoire lissée, plus ample au milieu
             rr=np.random.default_rng(s.seed+i); w=np.cumsum(rr.normal(0,1,len(P)))
             w=cv2.GaussianBlur(w.reshape(-1,1).astype(np.float32),(1,0),sigmaX=0,sigmaY=rv.get('lissage',9)).ravel()
-            w=w-np.linspace(w[0],w[-1],len(P)); w=w/ (np.abs(w).max()+1e-6)*rv.get('meandres',28)
+            w=w-np.linspace(w[0],w[-1],len(P)); w=w/(np.abs(w).max()+1e-6)*rv.get('meandres',28)
             P=P+N*w[:,None]
-            d=np.gradient(P,axis=0); N=np.stack([-d[:,1],d[:,0]],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-6
             t=np.linspace(0,1,len(P)); w0,w1=rv.get('largeur',[8,24])
-            larg=(w0+(w1-w0)*t)*(1+.25*np.sin(t*37+i)*np.sin(t*11))
-            G=P+N*larg[:,None]/2; D=P-N*larg[:,None]/2
-            ink=rv.get('encre',[84,54,30]); eau=rv.get('couleur',[182,192,190]); berge=rv.get('berge',[120,128,132])
-            lac=None
-            if 'lac' in rv:
-                L=rv['lac']; cx,cy=s.px((L['x'],L['y'])); rx,ry=L['rx']*s.W,L['ry']*s.H
-                lac=[(cx+math.cos(a)*rx*(1+.06*math.sin(3*a+i)+.04*math.sin(5*a+2)),cy+math.sin(a)*ry*(1+.06*math.sin(3*a+i)+.04*math.sin(5*a+2))) for a in np.linspace(0,2*math.pi,80,endpoint=False)]
-            if lac:   # même sens de parcours que la rivière, sinon le lac fait un trou (règle d'enroulement)
-                aire=lambda Q: sum(Q[k][0]*Q[k-1][1]-Q[k-1][0]*Q[k][1] for k in range(len(Q)))
-                riv=list(map(tuple,G))+list(map(tuple,D[::-1]))
-                if (aire(riv)>0)!=(aire(lac)>0): lac=lac[::-1]
-            def chemin():
-                c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; [c.line_to(*p) for p in D[::-1]]; c.close_path()
-                if lac: c.move_to(*lac[0]); [c.line_to(*p) for p in lac[1:]]; c.close_path()
-            def bords(larg_trait,col,alpha):
-                c.set_source_rgba(*col,alpha); c.set_line_width(larg_trait)
-                c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; c.stroke()
-                c.new_path(); c.move_to(*D[0]); [c.line_to(*p) for p in D[1:]]; c.stroke()
-                if lac: c.new_path(); c.move_to(*lac[0]); [c.line_to(*p) for p in lac[1:]]; c.close_path(); c.stroke()
-            # eau : teinte de fond, berges plus sombres à l'intérieur (clip), reflets et rides
-            c.save(); chemin(); c.clip()
-            c.set_source_rgba(*[v/255 for v in eau],1); c.paint()
-            bords(16,[v/255 for v in berge],.30); bords(7,[v/255 for v in berge],.35)
-            if lac:   # efface les berges de la rivière qui traversent le lac
-                k4=.78; c.new_path(); c.move_to(cx+(lac[0][0]-cx)*k4,cy+(lac[0][1]-cy)*k4)
-                [c.line_to(cx+(p[0]-cx)*k4,cy+(p[1]-cy)*k4) for p in lac[1:]]; c.close_path()
-                c.set_source_rgba(*[v/255 for v in eau],1); c.fill()
-            rr2=random.Random(s.seed+i)
-            c.set_line_cap(cairo.LINE_CAP_ROUND)
-            for j in range(6,len(P)-10,9):   # petites rides dans le sens du courant
-                o=rr2.uniform(-.28,.28)
-                q=P[j:j+6]+N[j:j+6]*(larg[j:j+6,None]*o)
-                c.new_path(); c.move_to(*q[0]); [c.line_to(*p) for p in q[1:]]
-                c.set_source_rgba(1,1,1,rr2.uniform(.25,.5)); c.set_line_width(rr2.uniform(.8,1.6)); c.stroke()
-            if lac:
-                for k2 in (.35,.55,.75):   # rides concentriques du lac
-                    a0=rr2.uniform(0,6.28); c.new_path()
-                    c.save(); c.translate(cx+rr2.uniform(-3,3),cy+rr2.uniform(-3,3)); c.scale(rx*k2,ry*k2); c.arc(0,0,1,a0,a0+rr2.uniform(1.5,3)); c.restore()
-                    c.set_source_rgba(1,1,1,.35); c.set_line_width(1.3); c.stroke()
-            c.restore()
-            # contour à l'encre, épaisseur irrégulière
-            for k3,(lw,al) in enumerate(((3.2,.9),(1.4,.6))):
-                c.set_source_rgba(*[v/255 for v in ink],al); c.set_line_width(lw)
-                for Q in (G,D):
-                    for j in range(0,len(Q)-1,12):
-                        seg=Q[j:j+13]
-                        if lac and ((seg[:,0]-cx)/rx)**2+((seg[:,1]-cy)/ry)**2 .min()<1.05 if False else (lac and (((seg[:,0]-cx)/rx)**2+((seg[:,1]-cy)/ry)**2).min()<1.0): continue
-                        c.new_path(); c.move_to(*seg[0]); [c.line_to(*p) for p in seg[1:]]
-                        c.set_line_width(lw*rr2.uniform(.6,1.25)); c.stroke()
-                if lac: c.new_path(); c.move_to(*lac[0]); [c.line_to(*p) for p in lac[1:]]; c.close_path(); c.set_line_width(lw); c.stroke()
-            # zone interdite au relief
-            m=np.zeros((s.H,s.W),np.uint8)
-            cv2.polylines(m,[P.astype(np.int32)],False,1,int(w1+40))
-            if 'lac' in rv: cv2.ellipse(m,(int(cx),int(cy)),(int(rx+30),int(ry+30)),0,0,360,1,-1)
-            s.interdit|=m
-            e=np.zeros((s.H,s.W),np.uint8); cv2.polylines(e,[P.astype(np.int32)],False,1,int(w1*.9))
-            if 'lac' in rv: cv2.ellipse(e,(int(cx),int(cy)),(int(rx),int(ry)),0,0,360,1,-1)
-            s.interdit_eau=(getattr(s,'interdit_eau',0)|e) if hasattr(s,'interdit_eau') else e
+            larg=(w0+(w1-w0)*t**.6)*(1+.08*np.sin(t*23+i))
+            for p,l in zip(P,larg): cv2.circle(M,(int(p[0]*K),int(p[1]*K)),max(1,int(l*K/2)),255,-1,cv2.LINE_AA)
+            if 'lac' in rv:   # goutte allongée dans le prolongement de la rivière
+                L=rv['lac']; rx,ry=L['rx']*s.W,L['ry']*s.H
+                v=P[-1]-P[-25]; v/=np.linalg.norm(v)+1e-6; ang=math.degrees(math.atan2(v[1],v[0]))
+                c0=P[-1]+v*rx*.75
+                cv2.ellipse(M,(int(c0[0]*K),int(c0[1]*K)),(int(rx*1.3*K),int(ry*1.1*K)),ang,0,360,255,-1,cv2.LINE_AA)
+                for f in np.linspace(0,1,12):   # col de la goutte, sans étranglement
+                    q=P[-1]+v*rx*.75*f; cv2.circle(M,(int(q[0]*K),int(q[1]*K)),int((larg[-1]/2+(ry*1.1-larg[-1]/2)*f**2)*K),255,-1,cv2.LINE_AA)
+            traces.append(P)
+        if not traces: return
+        M=cv2.morphologyEx(M,cv2.MORPH_CLOSE,np.ones((9,9),np.uint8))
+        M=(cv2.GaussianBlur(M,(0,0),3*K)>127).astype(np.uint8)*255
+        m=cv2.resize(M,(s.W,s.H),interpolation=cv2.INTER_AREA).astype(np.float32)/255
+        rv0=s.f['rivieres'][0]
+        # 1. eau : teinte sauge-parchemin, grain, ombre douce le long des berges
+        n=s.fbm(612,(40,14,5),(1,.6,.4)); dist=cv2.distanceTransform((m>.5).astype(np.uint8),cv2.DIST_L2,5)
+        eau=np.array(rv0.get('couleur',[198,196,170])[::-1],np.float32)
+        col=eau[None,None,:]*(0.92+0.14*n[...,None])
+        rim=np.clip(1-dist/5,0,1)[...,None]
+        col=col*(1-rim)+np.array([88,118,138],np.float32)[None,None,:]*rim*.55+col*rim*.45   # liseré olive-brun le long des berges
+        s.img=s.img*(1-m[...,None])+col*m[...,None]
+        # 2. contours (berge fine) et talus dentelé
+        sf,c=s.surface(); rr=random.Random(s.seed+77)
+        encre=[v/255 for v in rv0.get('encre',[96,64,36])]
+        def contours(masque):
+            cs,_=cv2.findContours(masque,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)
+            return [cc[:,0,:].astype(np.float32)/K for cc in cs if len(cc)>40]
+        bord_ok=lambda p: s.bord[int(min(s.H-1,p[1])),int(min(s.W-1,p[0]))]>.05
+        for C in contours(M):
+            C=C[::3]
+            for j in range(0,len(C)-1,30):
+                seg=[tuple(p) for p in C[j:j+31] if bord_ok(p)]
+                if len(seg)>3: pinceau(c,seg,2.4,encre,.9,rr,(.05,.05))
+        ecart=rv0.get('talus',13)
+        Mt=cv2.dilate(M,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*ecart*K+1,2*ecart*K+1)))
+        for C in contours(Mt):
+            C=C[::3]; nC=len(C)
+            for j in range(0,nC-1,24):
+                seg=C[j:j+25]
+                if len(seg)<4 or not all(bord_ok(p) for p in seg[::6]): continue
+                d=np.gradient(seg,axis=0); Nn=np.stack([d[:,1],-d[:,0]],1); Nn/=np.linalg.norm(Nn,axis=1,keepdims=True)+1e-6
+                # côté extérieur : celui qui s'éloigne de l'eau
+                p0=seg[len(seg)//2]; q=p0+Nn[len(seg)//2]*6
+                if 0<=int(q[1]*K)<Mt.shape[0] and 0<=int(q[0]*K)<Mt.shape[1] and Mt[int(q[1]*K),int(q[0]*K)]: Nn=-Nn
+                dent=[tuple(p+Nn[k]*(2.2*abs(math.sin(k*.9))+rr.uniform(-.6,.6))) for k,p in enumerate(seg)]
+                pinceau(c,dent,2.4,encre,.8,rr,(.15,.15))
+                for k in range(2,len(seg)-2,4):   # petites hachures vers l'extérieur
+                    p=seg[k]; e=p+Nn[k]*rr.uniform(4,7)
+                    pinceau(c,[tuple(p),tuple(e)],1.5,encre,.55,None,(0,.9))
         s.composer(sf)
+        # bande ombrée entre la berge et le talus
+        bande=(cv2.resize(Mt,(s.W,s.H))>0).astype(np.float32)-(m>.5)
+        bande=cv2.GaussianBlur(np.clip(bande,0,1),(0,0),1.5)
+        s.img=s.lerp(s.img,[95,70,55],bande*.18)
+        # 3. zones réservées
+        mi=(cv2.resize(Mt,(s.W,s.H))>0).astype(np.uint8)
+        s.interdit|=cv2.dilate(mi,np.ones((25,25),np.uint8))
+        s.interdit_eau=(m>.5).astype(np.uint8)
     # ---------- routes ----------
     def routes(s):
         sf,c=s.surface()
@@ -418,6 +420,8 @@ class Carte:
             json.dump(s.reperes,open(os.path.splitext(sortie)[0]+'-reperes.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
     def papier_bord_seul(s):
         s.n2=s.fbm(50,(80,30,12,5),(1,.6,.4,.3))
+        edge=np.minimum.reduce([s.X*s.W,(1-s.X)*s.W,s.Y*s.H,(1-s.Y)*s.H])/s.W
+        s.bord=edge+(s.fbm(9,(60,20,8),(1,.5,.3))-.5)*.035
 if __name__=='__main__':
     import argparse
     ap=argparse.ArgumentParser(description='Générateur de cartes Lorecraft')
