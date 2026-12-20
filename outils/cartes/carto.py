@@ -158,30 +158,30 @@ class Carte:
         M=cv2.remap(M,gx+dx,gy+dy,cv2.INTER_LINEAR); M=(M>127).astype(np.uint8)*255
         m=cv2.resize(M,(s.W,s.H),interpolation=cv2.INTER_AREA).astype(np.float32)/255
         rv0=s.f['rivieres'][0]
-        # 1. eau : beige chaud grainé (comme le parchemin), assombri juste au bord
-        n=s.fbm(612,(40,14,5),(1,.6,.4)); dist=cv2.distanceTransform((m>.5).astype(np.uint8),cv2.DIST_L2,5)
+        # 1. eau : beige chaud, plus clair au centre, ombrée à l'intérieur des berges, marbrée
+        n=s.fbm(612,(40,14,5),(1,.6,.4)); n2=s.fbm(614,(9,4,2),(1,.6,.4))
+        bin_=(m>.5).astype(np.uint8)
+        dist=cv2.distanceTransform(bin_,cv2.DIST_L2,5)
         eau=np.array(rv0.get('couleur',[180,162,138])[::-1],np.float32)
-        col=eau[None,None,:]*(0.93+0.12*n[...,None])
-        rim=np.clip(1-dist/3.5,0,1)[...,None]
-        col=col*(1-rim*.28)
+        centre=np.clip(dist/7,0,1)[...,None]                     # 0 au bord, 1 au cœur
+        col=eau[None,None,:]*(0.80+0.24*centre)                     # dégradé intérieur
+        col=col*(0.9+0.12*n[...,None])*(0.93+0.12*n2[...,None])      # marbrure et grain
         if hasattr(s,'_source'):   # bassin : teinte sauge plus claire, fondue vers la rivière
             Ms,S=s._source; ms=cv2.GaussianBlur(cv2.resize(Ms,(s.W,s.H)).astype(np.float32)/255,(0,0),14)
-            sauge=np.array(S.get('couleur',[176,180,158])[::-1],np.float32)[None,None,:]*(0.92+0.14*n[...,None])
-            col=col*(1-ms[...,None])+sauge*(1-rim*.28)*ms[...,None]
+            sauge=np.array(S.get('couleur',[176,180,158])[::-1],np.float32)[None,None,:]*(0.82+0.22*centre)*(0.9+0.12*n[...,None])
+            col=col*(1-ms[...,None])+sauge*ms[...,None]
         s.img=s.img*(1-m[...,None])+col*m[...,None]
-        # 2. berge : trait brun sombre doux (3 px) puis halo fauve clair à l'extérieur, irrégulier
-        bin_=(m>.5).astype(np.uint8)
+        # 2. berge : trait brun sombre épais (plus large côté aval/droite), puis halo fauve à l'extérieur
         jit=(s.fbm(613,(12,5),(1,.5))-.5)
         e1=cv2.dilate(bin_,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(7,7))).astype(np.float32)
-        e2=cv2.dilate(bin_,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(13,13))).astype(np.float32)
-        trait=np.clip(cv2.GaussianBlur(e1-bin_,(0,0),.9)*(1+jit*.8),0,1)
-        # ombre plus épaisse sur la berge basse/gauche (lumière venant du haut à droite)
-        dec=np.roll(np.roll(bin_,-3,1),3,0)
-        ombre=np.clip(cv2.GaussianBlur(np.clip(cv2.dilate(dec,np.ones((3,3),np.uint8)).astype(np.float32)-cv2.dilate(bin_,np.ones((3,3),np.uint8)),0,1),(0,0),1.2),0,1)
-        trait=np.maximum(trait,ombre*.9)
-        halo=np.clip(cv2.GaussianBlur(e2-e1,(0,0),1.3),0,1)
-        s.img=s.lerp(s.img,rv0.get('halo',[150,118,98]),halo*.55)
-        s.img=s.lerp(s.img,rv0.get('encre',[95,62,48]),trait*.9)
+        dec=np.roll(np.roll(bin_,3,1),3,0)
+        e1=np.maximum(e1,cv2.dilate(dec,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(7,7))).astype(np.float32))
+        e2=cv2.dilate(e1.astype(np.uint8),cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(11,11))).astype(np.float32)
+        e2=np.maximum(e2,cv2.dilate(np.roll(np.roll(e1.astype(np.uint8),5,1),4,0),np.ones((5,5),np.uint8)).astype(np.float32))
+        trait=np.clip(cv2.GaussianBlur(e1-bin_,(0,0),1.1)*(1+jit*.7),0,1)
+        halo=np.clip(cv2.GaussianBlur(e2-e1,(0,0),1.6),0,1)*(0.85+0.3*n2)
+        s.img=s.lerp(s.img,rv0.get('halo',[150,118,98]),np.clip(halo,0,1)*.7)
+        s.img=s.lerp(s.img,rv0.get('encre',[95,62,48]),trait*.95)
         if hasattr(s,'_chutes'):
             from montagnes import pinceau as _p
             sf2,c2=s.surface(); r3=random.Random(s.seed+5); sx,sy,srx,sry=s._chutes
