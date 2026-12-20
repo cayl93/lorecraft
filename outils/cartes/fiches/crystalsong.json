@@ -12,7 +12,8 @@
   "sous": "CRYSTALSONG FOREST",
   "x": 0.42,
   "y": 0.008,
-  "echelle": 1.15
+  "echelle": 1.15,
+  "texte_en": "Crystalsong Forest"
  },
  "zones": [
   {
@@ -724,7 +725,8 @@
    "sous": "THE DECREPIT FLOW",
    "x": 0.15,
    "y": 0.075,
-   "taille": 20
+   "taille": 20,
+   "nom_en": "The Decrepit Flow"
   },
   {
    "sprite": "grand_arbre",
@@ -737,7 +739,8 @@
     255,
     205,
     110
-   ]
+   ],
+   "nom_en": "The Ancient Tree"
   },
   {
    "sprite": "ruines_nord",
@@ -757,7 +760,8 @@
    "sous": "ELVEN RUINS",
    "x": 0.25,
    "y": 0.47,
-   "taille": 120
+   "taille": 120,
+   "nom_en": "Elven Ruins"
   },
   {
    "sprite": "arbre_violet_a",
@@ -788,7 +792,8 @@
    "x": 0.19,
    "y": 0.62,
    "taille": 44,
-   "taille_nom": 20
+   "taille_nom": 20,
+   "nom_en": "Crystalgrove Valley"
   },
   {
    "sprite": "grotte",
@@ -796,7 +801,8 @@
    "x": 0.1,
    "y": 0.665,
    "taille": 72,
-   "taille_nom": 20
+   "taille_nom": 20,
+   "nom_en": "Emergence Cave"
   },
   {
    "sprite": "belvedere",
@@ -805,7 +811,8 @@
    "x": 0.34,
    "y": 0.6,
    "taille": 62,
-   "taille_nom": 19
+   "taille_nom": 19,
+   "nom_en": "Forgotten Overlook"
   },
   {
    "sprite": "arbre_violet_e",
@@ -835,7 +842,8 @@
     255,
     205,
     110
-   ]
+   ],
+   "nom_en": "Forlorn Woods"
   },
   {
    "sprite": "autel_a",
@@ -937,7 +945,8 @@
     255,
     205,
     110
-   ]
+   ],
+   "nom_en": "Sunreaver's Command"
   },
   {
    "sprite": "autel_a",
@@ -962,7 +971,8 @@
     255,
     205,
     110
-   ]
+   ],
+   "nom_en": "The Unbound Thicket"
   },
   {
    "sprite": "autel_b",
@@ -987,7 +997,8 @@
     255,
     205,
     110
-   ]
+   ],
+   "nom_en": "Windrunner's Overlook"
   },
   {
    "sprite": "tour_coursevent",
@@ -1015,14 +1026,16 @@
    "sous": "THE STORM PEAKS",
    "x": 0.84,
    "y": 0.085,
-   "taille": 42
+   "taille": 42,
+   "texte_en": "The Storm Peaks"
   },
   {
    "texte": "Désolation des dragons",
    "sous": "DRAGONBLIGHT",
    "x": 0.34,
    "y": 0.925,
-   "taille": 46
+   "taille": 46,
+   "texte_en": "Dragonblight"
   }
  ],
  "falaises": [

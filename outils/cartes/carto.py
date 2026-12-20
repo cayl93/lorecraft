@@ -410,15 +410,23 @@ class Carte:
         else:
             d.text((x,y),txt,font=f,anchor=ancre,fill=(62,38,18,255))
         s.P.alpha_composite(lay)
+    def textes_de(s,o,cle='nom'):
+        """(texte principal, sous-titre) selon la langue : bi (défaut), fr ou en."""
+        lg=getattr(s,'langue','bi')
+        if lg=='fr': return o.get(cle),None
+        if lg=='en': return o.get(cle+'_en') or (o.get('sous') or o.get(cle) or '').title(),None
+        return o.get(cle),o.get('sous')
     def etiquettes(s):
         for l in s.f.get('lieux',[]):
             if not l.get('nom'): continue
+            l=dict(l); l['nom'],l['sous']=s.textes_de(l)
             x,y=s.px((l['x'],l['y'])); t=l.get('taille',80); tl=l.get('taille_nom',22)
             dy=(t*.5+tl*.8) if l.get('etiquette','dessous')=='dessous' else -(t*.5+tl*(1.6 if l.get('sous') else .8))
             dx=l.get('decalage',[0,0]); x+=dx[0]*s.W; y+=dx[1]*s.H
             s.ecrire(l['nom'],x,y+dy,tl)
             if l.get('sous'): s.ecrire(l['sous'],x,y+dy+tl*.95,tl*.52,'Cinzel.ttf','or')
         for t in s.f.get('textes',[]):
+            t=dict(t); t['texte'],t['sous']=s.textes_de(t,'texte')
             s.ecrire(t['texte'],*s.px((t['x'],t['y'])),t.get('taille',40),t.get('police','CinzelDecorative-Bold.ttf'),t.get('style','grave'),t.get('espace',0))
             if t.get('sous'): s.ecrire(t['sous'],s.px((t['x'],t['y']))[0],s.px((t['x'],t['y']))[1]+t.get('taille',40)*.85,t.get('taille',40)*.42,'Cinzel.ttf',t.get('style','grave'),1)
     # ---------- cadre ----------
@@ -439,8 +447,9 @@ class Carte:
             bx,by=int(T.get('x',.5)*s.W-bi.width/2),int(T.get('y',.01)*s.H)
             sh=Image.new('RGBA',bi.size,(40,20,5,0)); sh.putalpha(bi.getchannel('A').point(lambda v:int(v*.5)))
             s.P.alpha_composite(sh.filter(ImageFilter.GaussianBlur(6)),(bx+5,by+7)); s.P.alpha_composite(bi,(bx,by))
-            s.ecrire(T['texte'],bx+bi.width/2,by+40*k,30*k,'IMFeENsc28P.ttf','encre')
-            if T.get('sous'): s.ecrire(T['sous'],bx+bi.width/2,by+64*k,13*k,'Cinzel.ttf','encre')
+            tx,so=s.textes_de(T,'texte')
+            s.ecrire(tx,bx+bi.width/2,by+(40 if so else 46)*k,(30 if so else 33)*k,'IMFeENsc28P.ttf','encre')
+            if so: s.ecrire(so,bx+bi.width/2,by+64*k,13*k,'Cinzel.ttf','encre')
     # ---------- passe finale ----------
     def finition(s):
         a=cv2.cvtColor(np.array(s.P.convert('RGB')),cv2.COLOR_RGB2BGR).astype(np.float32)
@@ -511,7 +520,8 @@ if __name__=='__main__':
     ap.add_argument('fiche'); ap.add_argument('sortie')
     ap.add_argument('--mode',choices=['complet','plan','plan_ia','habiller'],default='complet')
     ap.add_argument('--fond',help="image peinte à habiller (mode habiller)")
+    ap.add_argument('--langue',choices=['bi','fr','en'],default='bi',help="noms : bilingue, français ou anglais")
     ap.add_argument('--style',action='store_true',help="retouche le fond peint dans le style de la carte originale (mode habiller)")
     ap.add_argument('--eau',action='store_true',help="redessine rivières et lacs sur l'image peinte (mode habiller)")
     a=ap.parse_args()
-    k=Carte(charger(a.fiche)); k.eau=a.eau; k.style=a.style; k.rendre(a.sortie,a.mode,a.fond)
+    k=Carte(charger(a.fiche)); k.eau=a.eau; k.style=a.style; k.langue=a.langue; k.rendre(a.sortie,a.mode,a.fond)

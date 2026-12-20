@@ -19,6 +19,11 @@ Le rendu prend environ 5 secondes. Le script écrit aussi `sortie-reperes.json` 
 2. Ouvrir [peindre_carte.ipynb dans Colab](https://colab.research.google.com/github/cayl93/lorecraft/blob/main/outils/cartes/peindre_carte.ipynb) (GPU T4 gratuit) : Stable Diffusion XL repeint le plan, ControlNet contours suit le plan pendant 55 % des étapes, la mer est interdite dans la consigne, IP-Adapter reprend le style des extraits `reference-montagnes.jpg`, `reference-foret.jpg` et `reference.jpg`, puis une seconde passe en 2048 px ajoute le détail.
 3. `python3 carto.py fiches/crystalsong.json finale.jpg --mode habiller --fond carte_peinte.png` : pose monuments, noms, bannière et cadre sur l'image peinte.
 
+## Langue des noms
+
+`--langue bi` (défaut) : nom français + sous-titre anglais ; `--langue fr` : français seul ; `--langue en` : anglais seul.
+Dans la fiche, chaque lieu ou texte peut avoir `nom_en` (ou `texte_en`) ; sinon le sous-titre est utilisé.
+
 ## La fiche
 
 Toutes les coordonnées sont normalisées : `[x, y]` entre 0 et 1, origine en haut à gauche.
