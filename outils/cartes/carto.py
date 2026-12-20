@@ -260,20 +260,40 @@ class Carte:
             m=m*cl.get('opacite',.75)
             s.img=s.img*(1-m[...,None])+col*m[...,None]
     def falaises(s):
-        sf,c=s.surface()
+        """Corniche dans le style de l'original : 3 lignes irrégulières parallèles, bandeau à peine plus clair,
+        courtes hachures verticales sombres, ombre douce dessous."""
         from montagnes import pinceau
-        for fa in s.f.get('falaises',[]):
-            P=s.spline([s.px(p) for p in fa['trace']],200); rr=random.Random(len(P))
-            d=np.gradient(P,axis=0); N=np.stack([-d[:,1],d[:,0]],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-6
-            if fa.get('sens',1)<0: N=-N
-            dent=[tuple(p+N[i]*(4*abs(math.sin(i*.35))+rr.uniform(-1,1))) for i,p in enumerate(P)]
-            for i in range(0,len(P),9):   # hachures courtes sous la falaise
-                a=P[i]+N[i]*5; b=a+N[i]*rr.uniform(6,11)+d[i]/np.linalg.norm(d[i])*rr.uniform(-2,2)
-                pinceau(c,[tuple(a),tuple(b)],1.8,(.40,.27,.15),.6,None,(0,.9))
-            pinceau(c,dent,3.4,(.42,.28,.15),.95,rr,(.05,.05))
-            pinceau(c,[tuple(p+N[i]*3) for i,p in enumerate(dent)],2.0,(.80,.68,.50),.6,rr,(.1,.1))
+        for k_,fa in enumerate(s.f.get('falaises',[])):
+            P=s.spline([s.px(p) for p in fa['trace']],300); rr=random.Random(s.seed+k_*7)
+            d=np.gradient(P,axis=0); T=d/(np.linalg.norm(d,axis=1,keepdims=True)+1e-6); N=np.stack([-T[:,1],T[:,0]],1)
+            if N[:,1].mean()<0: N=-N        # N pointe vers le bas de la carte
+            n=len(P)
+            def bruit(sig,amp,graine):
+                w=np.random.default_rng(graine).normal(0,1,n).astype(np.float32)
+                w=cv2.GaussianBlur(w.reshape(-1,1),(1,0),sigmaX=0,sigmaY=sig).ravel(); return w/(np.abs(w).max()+1e-6)*amp
+            base=bruit(9,fa.get('relief',5),s.seed+k_)+bruit(3,1.4,s.seed+k_+50)
+            h=fa.get('hauteur',11)
+            lignes=[P-N*(base+bruit(4,1.2,s.seed+k_+60+j)+0)[:,None]+N*(j*h/2+bruit(6,1.5,s.seed+k_+70+j))[:,None] for j in range(3)]
+            l0,l1,l2=lignes
+            # bandeau légèrement plus clair entre la 1re et la 3e ligne, ombre douce sous la 3e
+            bd=np.zeros((s.H,s.W),np.float32); cv2.fillPoly(bd,[np.concatenate([l0,l2[::-1]]).astype(np.int32)],1)
+            om=np.zeros((s.H,s.W),np.float32); cv2.fillPoly(om,[np.concatenate([l2,(l2+N*12)[::-1]]).astype(np.int32)],1)
+            s.img=s.lerp(s.img,[110,82,70],cv2.GaussianBlur(om,(0,0),4)*.3)
+            s.img=s.lerp(s.img,[206,196,196],cv2.GaussianBlur(bd,(0,0),1.5)*.45)
+            sf,c=s.surface(); enc=(.34,.24,.16)
+            # hachures verticales entre la 2e et la 3e ligne
+            i=rr.randint(2,5)
+            while i<n-3:   # hachures pendantes, longueurs et inclinaisons variées, pointe effilée
+                a0=l1[i]+N[i]*.5; lg=rr.uniform(4,h*.95)
+                b0=a0+N[i]*lg+T[i]*rr.uniform(-1.5,1.5)
+                pinceau(c,[tuple(a0),tuple((a0+b0)/2+T[i]*rr.uniform(-.8,.8)),tuple(b0)],rr.uniform(2.0,3.2),enc,rr.uniform(.6,.85),None,(0,.9))
+                i+=rr.randint(4,11)
+            for j,(ln,lw,al) in enumerate(((l0,2.4,.9),(l1,1.9,.8),(l2,1.5,.55))):
+                for s0 in range(0,n-1,40):   # tronçons : trait irrégulier, pas un tracé de compas
+                    seg=ln[s0:s0+44]
+                    if len(seg)>3: pinceau(c,[tuple(p) for p in seg],lw*rr.uniform(.8,1.15),enc,al,rr,(.1,.1))
+            s.composer(sf,flou=.7)
             m=np.zeros((s.H,s.W),np.uint8); cv2.polylines(m,[P.astype(np.int32)],False,1,40); s.interdit|=m
-        s.composer(sf)
     # ---------- lieux : zones réservées avant le relief ----------
     def reserver_lieux(s):
         for l in s.f.get('lieux',[]):
