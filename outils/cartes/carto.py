@@ -137,6 +137,17 @@ class Carte:
                 cv2.ellipse(M,(int(c0[0]*K),int(c0[1]*K)),(int(rx*1.1*K),int(ry*.9*K)),ang,0,360,255,-1,cv2.LINE_AA)
                 for f in np.linspace(0,1,12):   # col de la goutte, sans étranglement
                     q=P[-1]+v*rx*.75*f; cv2.circle(M,(int(q[0]*K),int(q[1]*K)),int((larg[-1]/2+(ry*.9-larg[-1]/2)*f**2)*K),255,-1,cv2.LINE_AA)
+            if 'source' in rv:   # bassin irrégulier à la source
+                S=rv['source']; sx,sy=s.px((S['x'],S['y'])); srx,sry=S['rx']*s.W,S['ry']*s.H
+                rs=np.random.default_rng(s.seed+90+i); ph=rs.uniform(0,6.28,3)
+                def r_(a): return 1+.1*math.sin(3*a+ph[1])+.06*math.sin(5*a+ph[2])
+                # entonnoir : large en haut, se resserre vers la rivière en bas
+                pts=[(sx+math.cos(a)*srx*r_(a)*(1-.62*max(0,math.sin(a))**1.5),
+                      sy+math.sin(a)*sry*r_(a)) for a in np.linspace(0,2*math.pi,120,endpoint=False)]
+                s._chutes=(sx,sy,srx,sry)
+                poly=(np.array(pts)*K).astype(np.int32)
+                cv2.fillPoly(M,[poly],255,cv2.LINE_AA)
+                Ms=np.zeros_like(M); cv2.fillPoly(Ms,[poly],255,cv2.LINE_AA); s._source=(Ms,S)
             traces.append(P)
         if not traces: return
         M=cv2.morphologyEx(M,cv2.MORPH_CLOSE,np.ones((9,9),np.uint8))
@@ -153,6 +164,10 @@ class Carte:
         col=eau[None,None,:]*(0.93+0.12*n[...,None])
         rim=np.clip(1-dist/3.5,0,1)[...,None]
         col=col*(1-rim*.28)
+        if hasattr(s,'_source'):   # bassin : teinte sauge plus claire, fondue vers la rivière
+            Ms,S=s._source; ms=cv2.GaussianBlur(cv2.resize(Ms,(s.W,s.H)).astype(np.float32)/255,(0,0),14)
+            sauge=np.array(S.get('couleur',[176,180,158])[::-1],np.float32)[None,None,:]*(0.92+0.14*n[...,None])
+            col=col*(1-ms[...,None])+sauge*(1-rim*.28)*ms[...,None]
         s.img=s.img*(1-m[...,None])+col*m[...,None]
         # 2. berge : trait brun sombre doux (3 px) puis halo fauve clair à l'extérieur, irrégulier
         bin_=(m>.5).astype(np.uint8)
@@ -167,6 +182,14 @@ class Carte:
         halo=np.clip(cv2.GaussianBlur(e2-e1,(0,0),1.3),0,1)
         s.img=s.lerp(s.img,rv0.get('halo',[150,118,98]),halo*.55)
         s.img=s.lerp(s.img,rv0.get('encre',[95,62,48]),trait*.9)
+        if hasattr(s,'_chutes'):
+            from montagnes import pinceau as _p
+            sf2,c2=s.surface(); r3=random.Random(s.seed+5); sx,sy,srx,sry=s._chutes
+            for k in range(70):
+                x0=sx+r3.uniform(-.75,.75)*srx; y0=sy-sry*r3.uniform(.45,.95)
+                if m[int(min(s.H-1,y0+2)),int(min(s.W-1,x0))]<.5: continue
+                _p(c2,[(x0,y0),(x0+r3.uniform(-1.5,1.5),y0+r3.uniform(14,34))],r3.uniform(1.6,2.8),[.36,.25,.15],.7,None,(.1,.8))
+            s.composer(sf2)
         Mt=cv2.resize(e2.astype(np.uint8)*255,(s.W*K,s.H*K),interpolation=cv2.INTER_NEAREST)
         ecart=rv0.get('talus',0)
         if ecart:   # talus dentelé facultatif, à distance de la rivière
