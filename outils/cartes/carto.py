@@ -247,6 +247,18 @@ class Carte:
                 c.set_source_rgba(.80,.68,.50,.9); c.set_line_width(2.6); c.stroke()
             m=np.zeros((s.H,s.W),np.uint8); cv2.polylines(m,[P.astype(np.int32)],False,1,22); s.interdit|=m
         s.composer(sf)
+    def clairieres(s):
+        """Trouées pâles (givre) dans la forêt, autour d'un lieu."""
+        for i,cl in enumerate(s.f.get('clairieres',[])):
+            m=np.zeros((s.H,s.W),np.float32); cx,cy=s.px((cl['x'],cl['y']))
+            cv2.ellipse(m,(int(cx),int(cy)),(int(cl['rx']*s.W),int(cl['ry']*s.H)),cl.get('angle',0),0,360,1,-1)
+            dx=(s.fbm(700+i,(60,20),(1,.5))-.5)*60; dy=(s.fbm(710+i,(60,20),(1,.5))-.5)*60
+            m=cv2.remap(m,(s.X*s.W+dx).astype(np.float32),(s.Y*s.H+dy).astype(np.float32),cv2.INTER_LINEAR)
+            m=cv2.GaussianBlur(m,(0,0),cl.get('flou',16))
+            n=s.fbm(720+i,(30,10,4),(1,.6,.4))
+            col=np.array(cl.get('couleur',[214,206,216])[::-1],np.float32)[None,None,:]*(0.9+0.15*n[...,None])
+            m=m*cl.get('opacite',.75)
+            s.img=s.img*(1-m[...,None])+col*m[...,None]
     def falaises(s):
         sf,c=s.surface()
         from montagnes import pinceau
@@ -442,7 +454,8 @@ class Carte:
                 from style import styliser; img=styliser(img)
             s.img=img.astype(np.float32)
             s.papier_bord_seul()
-            if getattr(s,'eau',False): s.rivieres()   # redessine l'eau par-dessus l'image peinte
+            if getattr(s,'eau',False):   # redessine clairières, eau, routes et falaises par-dessus l'image peinte
+                s.clairieres(); s.rivieres(); s.routes(); s.falaises()
         else:
             s.papier(); s.zones(); s.reserver_lieux(); s.rivieres()
             if mode!='plan_ia': s.routes(); s.falaises()
