@@ -190,6 +190,29 @@ class Carte:
                 if m[int(min(s.H-1,y0+2)),int(min(s.W-1,x0))]<.5: continue
                 _p(c2,[(x0,y0),(x0+r3.uniform(-1.5,1.5),y0+r3.uniform(14,34))],r3.uniform(1.6,2.8),[.36,.25,.15],.7,None,(.1,.8))
             s.composer(sf2)
+        # 3. petites vagues le long du rivage, dans l'eau
+        if rv0.get('vagues',True):
+            from montagnes import pinceau as _pv
+            sf3,c3=s.surface(); rv_=random.Random(s.seed+31)
+            clair=[v/255 for v in rv0.get('ecume',[236,228,206])]; fonce=[v/255 for v in rv0.get('creux',[120,108,86])]
+            for ecart_v,prob in ((4,.8),(7,.6),(11,.4)):
+                inn=cv2.erode(bin_,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*ecart_v+1,2*ecart_v+1)))
+                cs,_=cv2.findContours(inn,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)
+                for cc in cs:
+                    C=cc[:,0,:].astype(np.float32)
+                    if len(C)<30: continue
+                    j=rv_.randint(0,20)
+                    while j<len(C)-20:
+                        L=rv_.randint(10,20)
+                        if rv_.random()<prob and s.bord[int(C[j][1]),int(C[j][0])]>.05:
+                            seg=C[j:j+L]; dec_=rv_.uniform(-1.5,1.5)
+                            d=seg[-1]-seg[0]; nrm=np.array([-d[1],d[0]])/(np.linalg.norm(d)+1e-6)
+                            nb=rv_.choice((2,2,3))   # vaguelettes : 2 ou 3 petites bosses
+                            pts=[tuple(p+nrm*(dec_+1.4*abs(math.sin(math.pi*nb*k/(len(seg)-1))))) for k,p in enumerate(seg)]
+                            _pv(c3,[(x+.7,y+1) for x,y in pts],1.2,fonce,.35,None,(.25,.25))
+                            _pv(c3,pts,rv_.uniform(1.4,2.0),clair,rv_.uniform(.7,.95),None,(.25,.25))
+                        j+=L+rv_.randint(10,28)
+            s.composer(sf3)
         Mt=cv2.resize(e2.astype(np.uint8)*255,(s.W*K,s.H*K),interpolation=cv2.INTER_NEAREST)
         ecart=rv0.get('talus',0)
         if ecart:   # talus dentelé facultatif, à distance de la rivière
