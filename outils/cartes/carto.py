@@ -219,10 +219,11 @@ class Carte:
                     if ok(x2,y2) and zm[int(y2),int(x2)]>.5 and not occ[int(y2),int(x2)] and s.r.random()<rp.get('densite',.8):
                         ms.append((x2,y2,t*s.r.uniform(.75,1.15))); cv2.circle(occ,(int(x2),int(y2)),int(t*.3),1,-1)
         s.ms=ms
-        if getattr(s,'mode','')=='plan_ia': return s.relief_doux(ms)
         sf,c=s.surface()
-        for x,y,t in sorted(ms,key=lambda m:m[1]): montagne(c,x,y,t,s.r,R.get('trait',1.0)*t/90)
-        s.composer(sf)
+        for x,y,t in sorted(ms,key=lambda m:m[1]): montagne(c,x,y,t,s.r,R.get('trait',1.0)*t/90*(.55 if getattr(s,'mode','')=='plan_ia' else 1))
+        if getattr(s,'mode','')=='plan_ia':   # traits fins et pâles : l'IA reconnaît les montagnes sans les recopier
+            base=s.img.copy(); s.composer(sf); s.img=base*.45+s.img*.55; s.relief_doux(ms)
+        else: s.composer(sf)
     def relief_doux(s,ms):
         """Pour l'IA : relief en masses floues (sans traits) + carte des hauteurs."""
         h=np.zeros((s.H,s.W),np.float32)
@@ -233,8 +234,6 @@ class Carte:
         h=np.clip(h/ (np.percentile(h[h>0.01],97) if (h>0.01).any() else 1),0,1)
         masse=cv2.GaussianBlur(h,(0,0),22)
         # voile gris-brun léger là où il y a du relief : l'IA y dessinera ses propres montagnes
-        s.img=s.lerp(s.img,[165,145,128],np.clip(masse*1.3,0,1)*.38)
-        s.img=s.lerp(s.img,[236,232,236],np.clip(h-.45,0,1)*.45)
         # carte des hauteurs : relief clair, forêts à mi-hauteur, eau au plus bas
         foret=np.zeros((s.H,s.W),np.float32)
         for i,z in enumerate(s.f.get('zones',[])):

@@ -15,8 +15,8 @@ Le rendu prend environ 5 secondes. Le script écrit aussi `sortie-reperes.json` 
 
 ## Peindre la carte avec l'IA (essai)
 
-1. `python3 carto.py fiches/crystalsong.json exemples/crystalsong-plan-ia.jpg --mode plan_ia` : terrain sans traits ni routes, plus `…-hauteurs.png` (carte des hauteurs).
-2. Ouvrir [peindre_carte.ipynb dans Colab](https://colab.research.google.com/github/cayl93/lorecraft/blob/main/outils/cartes/peindre_carte.ipynb) (GPU T4 gratuit) : Stable Diffusion XL repeint le plan, ControlNet profondeur suit la carte des hauteurs (60 % des étapes), IP-Adapter reprend le style des extraits `reference-montagnes.jpg`, `reference-foret.jpg` et `reference.jpg`, puis une seconde passe en 2048 px ajoute le détail.
+1. `python3 carto.py fiches/crystalsong.json exemples/crystalsong-plan-ia.jpg --mode plan_ia` : terrain aux montagnes esquissées légèrement, sans routes ni monuments (plus `…-hauteurs.png`, inutilisé pour l'instant).
+2. Ouvrir [peindre_carte.ipynb dans Colab](https://colab.research.google.com/github/cayl93/lorecraft/blob/main/outils/cartes/peindre_carte.ipynb) (GPU T4 gratuit) : Stable Diffusion XL repeint le plan, ControlNet contours suit le plan pendant 55 % des étapes, la mer est interdite dans la consigne, IP-Adapter reprend le style des extraits `reference-montagnes.jpg`, `reference-foret.jpg` et `reference.jpg`, puis une seconde passe en 2048 px ajoute le détail.
 3. `python3 carto.py fiches/crystalsong.json finale.jpg --mode habiller --fond carte_peinte.png` : pose monuments, noms, bannière et cadre sur l'image peinte.
 
 ## La fiche
