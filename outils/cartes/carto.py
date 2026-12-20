@@ -8,7 +8,7 @@ from montagnes import montagne, chaine
 ICI=os.path.dirname(os.path.abspath(__file__))
 SPR=os.path.join(ICI,'sprites'); POL=os.path.join(ICI,'polices')
 
-NETTOYER={'autel_a','autel_b','campement','temple','tour_coursevent','porte'}
+NETTOYER={'autel_a','autel_b','campement','temple','porte'}
 def charger(f): return json.load(open(f,encoding='utf-8'))
 
 class Carte:
@@ -127,25 +127,54 @@ class Carte:
             t=np.linspace(0,1,len(P)); w0,w1=rv.get('largeur',[8,24])
             larg=(w0+(w1-w0)*t)*(1+.25*np.sin(t*37+i)*np.sin(t*11))
             G=P+N*larg[:,None]/2; D=P-N*larg[:,None]/2
-            ink=rv.get('encre',[84,54,30]); eau=rv.get('couleur',[182,192,190])
-            c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; [c.line_to(*p) for p in D[::-1]]; c.close_path()
-            c.set_source_rgba(*[v/255 for v in eau],1); c.fill_preserve()
-            c.set_source_rgba(*[v/255 for v in ink],.95); c.set_line_width(3.4); c.stroke()
-            # berges plus sombres dans l'eau
-            c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; c.set_source_rgba(.45,.38,.28,.28); c.set_line_width(7); c.stroke()
-            c.new_path(); c.move_to(*D[0]); [c.line_to(*p) for p in D[1:]]; c.stroke()
-            # reflets
-            c.set_source_rgba(1,1,1,.35); c.set_line_width(1.2)
-            for j in range(0,len(P)-12,24):
-                q=P[j:j+8]+N[j:j+8]*(larg[j:j+8,None]*.18); c.move_to(*q[0]); [c.line_to(*p) for p in q[1:]]; c.stroke()
+            ink=rv.get('encre',[84,54,30]); eau=rv.get('couleur',[182,192,190]); berge=rv.get('berge',[120,128,132])
+            lac=None
             if 'lac' in rv:
                 L=rv['lac']; cx,cy=s.px((L['x'],L['y'])); rx,ry=L['rx']*s.W,L['ry']*s.H
-                pts=[]
-                for a in np.linspace(0,2*math.pi,60,endpoint=False):
-                    k=1+.06*math.sin(3*a+i)+.04*math.sin(5*a+2)
-                    pts.append((cx+math.cos(a)*rx*k,cy+math.sin(a)*ry*k))
-                c.move_to(*pts[0]); [c.line_to(*p) for p in pts[1:]]; c.close_path()
-                c.set_source_rgba(*[v/255 for v in eau],1); c.fill_preserve(); c.set_source_rgba(*[v/255 for v in ink],.95); c.set_line_width(2.6); c.stroke()
+                lac=[(cx+math.cos(a)*rx*(1+.06*math.sin(3*a+i)+.04*math.sin(5*a+2)),cy+math.sin(a)*ry*(1+.06*math.sin(3*a+i)+.04*math.sin(5*a+2))) for a in np.linspace(0,2*math.pi,80,endpoint=False)]
+            if lac:   # même sens de parcours que la rivière, sinon le lac fait un trou (règle d'enroulement)
+                aire=lambda Q: sum(Q[k][0]*Q[k-1][1]-Q[k-1][0]*Q[k][1] for k in range(len(Q)))
+                riv=list(map(tuple,G))+list(map(tuple,D[::-1]))
+                if (aire(riv)>0)!=(aire(lac)>0): lac=lac[::-1]
+            def chemin():
+                c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; [c.line_to(*p) for p in D[::-1]]; c.close_path()
+                if lac: c.move_to(*lac[0]); [c.line_to(*p) for p in lac[1:]]; c.close_path()
+            def bords(larg_trait,col,alpha):
+                c.set_source_rgba(*col,alpha); c.set_line_width(larg_trait)
+                c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; c.stroke()
+                c.new_path(); c.move_to(*D[0]); [c.line_to(*p) for p in D[1:]]; c.stroke()
+                if lac: c.new_path(); c.move_to(*lac[0]); [c.line_to(*p) for p in lac[1:]]; c.close_path(); c.stroke()
+            # eau : teinte de fond, berges plus sombres à l'intérieur (clip), reflets et rides
+            c.save(); chemin(); c.clip()
+            c.set_source_rgba(*[v/255 for v in eau],1); c.paint()
+            bords(16,[v/255 for v in berge],.30); bords(7,[v/255 for v in berge],.35)
+            if lac:   # efface les berges de la rivière qui traversent le lac
+                k4=.78; c.new_path(); c.move_to(cx+(lac[0][0]-cx)*k4,cy+(lac[0][1]-cy)*k4)
+                [c.line_to(cx+(p[0]-cx)*k4,cy+(p[1]-cy)*k4) for p in lac[1:]]; c.close_path()
+                c.set_source_rgba(*[v/255 for v in eau],1); c.fill()
+            rr2=random.Random(s.seed+i)
+            c.set_line_cap(cairo.LINE_CAP_ROUND)
+            for j in range(6,len(P)-10,9):   # petites rides dans le sens du courant
+                o=rr2.uniform(-.28,.28)
+                q=P[j:j+6]+N[j:j+6]*(larg[j:j+6,None]*o)
+                c.new_path(); c.move_to(*q[0]); [c.line_to(*p) for p in q[1:]]
+                c.set_source_rgba(1,1,1,rr2.uniform(.25,.5)); c.set_line_width(rr2.uniform(.8,1.6)); c.stroke()
+            if lac:
+                for k2 in (.35,.55,.75):   # rides concentriques du lac
+                    a0=rr2.uniform(0,6.28); c.new_path()
+                    c.save(); c.translate(cx+rr2.uniform(-3,3),cy+rr2.uniform(-3,3)); c.scale(rx*k2,ry*k2); c.arc(0,0,1,a0,a0+rr2.uniform(1.5,3)); c.restore()
+                    c.set_source_rgba(1,1,1,.35); c.set_line_width(1.3); c.stroke()
+            c.restore()
+            # contour à l'encre, épaisseur irrégulière
+            for k3,(lw,al) in enumerate(((3.2,.9),(1.4,.6))):
+                c.set_source_rgba(*[v/255 for v in ink],al); c.set_line_width(lw)
+                for Q in (G,D):
+                    for j in range(0,len(Q)-1,12):
+                        seg=Q[j:j+13]
+                        if lac and ((seg[:,0]-cx)/rx)**2+((seg[:,1]-cy)/ry)**2 .min()<1.05 if False else (lac and (((seg[:,0]-cx)/rx)**2+((seg[:,1]-cy)/ry)**2).min()<1.0): continue
+                        c.new_path(); c.move_to(*seg[0]); [c.line_to(*p) for p in seg[1:]]
+                        c.set_line_width(lw*rr2.uniform(.6,1.25)); c.stroke()
+                if lac: c.new_path(); c.move_to(*lac[0]); [c.line_to(*p) for p in lac[1:]]; c.close_path(); c.set_line_width(lw); c.stroke()
             # zone interdite au relief
             m=np.zeros((s.H,s.W),np.uint8)
             cv2.polylines(m,[P.astype(np.int32)],False,1,int(w1+40))
@@ -249,7 +278,8 @@ class Carte:
         ic=Image.open(os.path.join(SPR,nom+'.png')).convert('RGBA')
         if nom=='tour_coursevent':
             a=np.array(ic); hsv=cv2.cvtColor(cv2.cvtColor(a[...,:3],cv2.COLOR_RGB2BGR),cv2.COLOR_BGR2HSV)
-            a[...,3]=np.where((hsv[...,0]>125)&(hsv[...,0]<165)&(hsv[...,1]>40),0,a[...,3]); ic=Image.fromarray(a)
+            a[...,3]=np.where((hsv[...,0]>125)&(hsv[...,0]<165)&(hsv[...,1]>40),0,np.clip(a[...,3].astype(int)*2.2,0,255)).astype(np.uint8)
+            a[...,:3]=(a[...,:3]*.82).astype(np.uint8); ic=Image.fromarray(a)
         if nom in NETTOYER:   # retire le fond pâle autour des petites icônes
             a=np.array(ic); hsv=cv2.cvtColor(cv2.cvtColor(a[...,:3],cv2.COLOR_RGB2BGR),cv2.COLOR_BGR2HSV).astype(np.float32)
             k=np.clip((hsv[...,1]-45)/40,0,1)*np.clip((235-hsv[...,2])/40+.3,0,1)
@@ -323,7 +353,7 @@ class Carte:
         T=s.f.get('titre')
         if T:
             b=cv2.imread(os.path.join(SPR,'_banniere.png')); bh,bw=b.shape[:2]
-            m=np.zeros((bh,bw),np.float32); cv2.rectangle(m,(100,8),(575,80),1,-1)
+            m=np.zeros((bh,bw),np.float32); cv2.rectangle(m,(100,8),(575,74),1,-1)
             cv2.ellipse(m,(55,60),(55,28),0,0,360,1,-1); cv2.ellipse(m,(615,60),(55,28),0,0,360,1,-1); m=cv2.GaussianBlur(m,(0,0),3)
             k=T.get('echelle',1.3)
             bi=Image.fromarray(np.dstack([cv2.cvtColor(b,cv2.COLOR_BGR2RGB),(m*255).astype(np.uint8)])).resize((int(bw*k),int(bh*k)),Image.LANCZOS)
@@ -362,6 +392,7 @@ class Carte:
         if mode=='habiller':
             img=cv2.imread(fond); s.img=cv2.resize(img,(s.W,s.H),interpolation=cv2.INTER_LANCZOS4).astype(np.float32)
             s.papier_bord_seul()
+            if getattr(s,'eau',False): s.rivieres()   # redessine l'eau par-dessus l'image peinte
         else:
             s.papier(); s.zones(); s.reserver_lieux(); s.rivieres()
             if mode!='plan_ia': s.routes(); s.falaises()
@@ -393,5 +424,6 @@ if __name__=='__main__':
     ap.add_argument('fiche'); ap.add_argument('sortie')
     ap.add_argument('--mode',choices=['complet','plan','plan_ia','habiller'],default='complet')
     ap.add_argument('--fond',help="image peinte à habiller (mode habiller)")
+    ap.add_argument('--eau',action='store_true',help="redessine rivières et lacs sur l'image peinte (mode habiller)")
     a=ap.parse_args()
-    Carte(charger(a.fiche)).rendre(a.sortie,a.mode,a.fond)
+    k=Carte(charger(a.fiche)); k.eau=a.eau; k.rendre(a.sortie,a.mode,a.fond)
