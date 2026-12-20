@@ -1,0 +1,629 @@
+{
+ "nom": "Crystalsong sud-ouest",
+ "taille": [
+  1800,
+  1350
+ ],
+ "graine": 23,
+ "reference": "reference.jpg",
+ "force_reference": 0.3,
+ "titre": {
+  "texte": "Crystalsong : la Grotte d'émergence",
+  "texte_en": "Crystalsong: Emergence Cave",
+  "sous": "CRYSTALSONG SOUTHWEST",
+  "x": 0.5,
+  "y": 0.008,
+  "echelle": 1.2
+ },
+ "zones": [
+  {
+   "nom": "givre",
+   "couleur": [
+    196,
+    191,
+    204
+   ],
+   "opacite": 0.7,
+   "deforme": 60,
+   "flou": 22,
+   "reflet": [
+    236,
+    234,
+    240
+   ],
+   "forme": [
+    [
+     -0.05,
+     -0.05
+    ],
+    [
+     1.05,
+     -0.05
+    ],
+    [
+     1.05,
+     1.05
+    ],
+    [
+     -0.05,
+     1.05
+    ]
+   ],
+   "eponge": 0.25,
+   "coeur": [
+    160,
+    152,
+    172
+   ]
+  },
+  {
+   "nom": "forêt ouest",
+   "couleur": [
+    122,
+    80,
+    122
+   ],
+   "coeur": [
+    70,
+    40,
+    72
+   ],
+   "reflet": [
+    185,
+    150,
+    200
+   ],
+   "opacite": 0.8,
+   "deforme": 70,
+   "flou": 24,
+   "sans_relief": true,
+   "forme": [
+    [
+     0.32,
+     -0.05
+    ],
+    [
+     0.6,
+     -0.05
+    ],
+    [
+     1.05,
+     -0.05
+    ],
+    [
+     1.05,
+     0.82
+    ],
+    [
+     0.78,
+     0.8
+    ],
+    [
+     0.55,
+     0.83
+    ],
+    [
+     0.36,
+     0.8
+    ],
+    [
+     0.24,
+     0.7
+    ],
+    [
+     0.27,
+     0.52
+    ],
+    [
+     0.31,
+     0.34
+    ],
+    [
+     0.28,
+     0.16
+    ]
+   ],
+   "opacite_coeur": 0.85,
+   "eponge": 0.3,
+   "feuillage": {
+    "taille": 11,
+    "densite": 0.9,
+    "opacite": 0.24,
+    "reflets": 0.18,
+    "ombres": 0.22,
+    "flou": 1.0
+   }
+  }
+ ],
+ "rivieres": [
+  {
+   "nom": "Flot décrépit",
+   "trace": [
+    [
+     0.3208,
+     -0.0645
+    ],
+    [
+     0.375,
+     0.0364
+    ],
+    [
+     0.3958,
+     0.1373
+    ],
+    [
+     0.4313,
+     0.2191
+    ],
+    [
+     0.5292,
+     0.2818
+    ],
+    [
+     0.625,
+     0.3555
+    ],
+    [
+     0.7229,
+     0.4264
+    ],
+    [
+     0.7917,
+     0.5
+    ],
+    [
+     0.8625,
+     0.5409
+    ]
+   ],
+   "largeur": [
+    30,
+    46
+   ],
+   "meandres": 10,
+   "couleur": [
+    184,
+    174,
+    142
+   ],
+   "lac": {
+    "x": 1.0,
+    "y": 0.555,
+    "rx": 0.07,
+    "ry": 0.06
+   },
+   "encre": [
+    78,
+    58,
+    36
+   ],
+   "talus": 0,
+   "halo": [
+    166,
+    136,
+    98
+   ],
+   "lissage": 14
+  }
+ ],
+ "routes": [
+  {
+   "trace": [
+    [
+     0.2917,
+     0.2
+    ],
+    [
+     0.375,
+     0.3455
+    ],
+    [
+     0.4792,
+     0.4545
+    ],
+    [
+     0.5833,
+     0.5636
+    ],
+    [
+     0.6667,
+     0.6364
+    ]
+   ]
+  },
+  {
+   "trace": [
+    [
+     0.375,
+     0.3455
+    ],
+    [
+     0.25,
+     0.4545
+    ],
+    [
+     0.2083,
+     0.6364
+    ],
+    [
+     0.1667,
+     0.7545
+    ]
+   ]
+  }
+ ],
+ "falaises": [
+  {
+   "trace": [
+    [
+     0.0833,
+     0.8182
+    ],
+    [
+     0.1458,
+     0.8364
+    ],
+    [
+     0.2292,
+     0.8273
+    ]
+   ]
+  },
+  {
+   "trace": [
+    [
+     0.5417,
+     0.7455
+    ],
+    [
+     0.6042,
+     0.7636
+    ],
+    [
+     0.6875,
+     0.7545
+    ],
+    [
+     0.75,
+     0.7636
+    ]
+   ]
+  }
+ ],
+ "clairieres": [
+  {
+   "x": 0.48,
+   "y": 0.42,
+   "rx": 0.13,
+   "ry": 0.1,
+   "couleur": [
+    200,
+    186,
+    190
+   ],
+   "opacite": 0.55
+  },
+  {
+   "x": 0.36,
+   "y": 0.67,
+   "rx": 0.09,
+   "ry": 0.07,
+   "couleur": [
+    200,
+    186,
+    190
+   ],
+   "opacite": 0.45
+  }
+ ],
+ "relief": {
+  "trait": 1.0,
+  "limite_bas": 0.98,
+  "chaines": [
+   {
+    "trace": [
+     [
+      0.0,
+      0.84
+     ],
+     [
+      0.3,
+      0.92
+     ],
+     [
+      0.6,
+      0.9
+     ],
+     [
+      1.0,
+      0.88
+     ]
+    ],
+    "largeur": 110,
+    "taille": 125,
+    "densite": 1.3
+   },
+   {
+    "trace": [
+     [
+      0.03,
+      0.2
+     ],
+     [
+      0.05,
+      0.5
+     ],
+     [
+      0.04,
+      0.8
+     ]
+    ],
+    "largeur": 80,
+    "taille": 115,
+    "densite": 1.3
+   },
+   {
+    "trace": [
+     [
+      0.0,
+      0.03
+     ],
+     [
+      0.12,
+      0.0
+     ],
+     [
+      0.24,
+      0.02
+     ]
+    ],
+    "largeur": 70,
+    "taille": 110,
+    "densite": 1.2
+   }
+  ],
+  "remplir": {
+   "taille": 110,
+   "densite": 0.85,
+   "pas": 0.45,
+   "formes": [
+    [
+     [
+      -0.05,
+      0.82
+     ],
+     [
+      1.05,
+      0.82
+     ],
+     [
+      1.05,
+      1.05
+     ],
+     [
+      -0.05,
+      1.05
+     ]
+    ],
+    [
+     [
+      -0.05,
+      -0.05
+     ],
+     [
+      0.1,
+      -0.05
+     ],
+     [
+      0.1,
+      1.05
+     ],
+     [
+      -0.05,
+      1.05
+     ]
+    ],
+    [
+     [
+      -0.05,
+      -0.05
+     ],
+     [
+      0.27,
+      -0.05
+     ],
+     [
+      0.22,
+      0.06
+     ],
+     [
+      -0.05,
+      0.1
+     ]
+    ]
+   ]
+  }
+ },
+ "lieux": [
+  {
+   "sprite": "grand_arbre",
+   "nom": "Le Grand Arbre",
+   "nom_en": "The Ancient Tree",
+   "sous": "THE ANCIENT TREE",
+   "x": 0.2083,
+   "y": 0.1273,
+   "taille": 170,
+   "lueur": [
+    255,
+    205,
+    110
+   ],
+   "taille_nom": 30
+  },
+  {
+   "sprite": "ruines",
+   "nom": "Ruines elfiques",
+   "nom_en": "Elven Ruins",
+   "sous": "ELVEN RUINS",
+   "x": 0.4792,
+   "y": 0.4,
+   "taille": 210,
+   "taille_nom": 32
+  },
+  {
+   "sprite": "ruines_ouest",
+   "x": 0.2396,
+   "y": 0.4182,
+   "taille": 110
+  },
+  {
+   "sprite": "cristaux",
+   "x": 0.2813,
+   "y": 0.6364,
+   "taille": 80
+  },
+  {
+   "sprite": "cristaux_b",
+   "nom": "Vallée des cristaux",
+   "nom_en": "Crystalgrove Valley",
+   "sous": "CRYSTALGROVE VALLEY",
+   "x": 0.3646,
+   "y": 0.6818,
+   "taille": 80,
+   "taille_nom": 28
+  },
+  {
+   "sprite": "cristaux",
+   "x": 0.4375,
+   "y": 0.6364,
+   "taille": 60,
+   "retourne": true
+  },
+  {
+   "sprite": "arbre_violet_a",
+   "x": 0.5208,
+   "y": 0.6364,
+   "taille": 140,
+   "lueur": [
+    220,
+    150,
+    255
+   ],
+   "eclat": [
+    200,
+    120,
+    240
+   ]
+  },
+  {
+   "sprite": "arbre_violet_d",
+   "x": 0.17,
+   "y": 0.42,
+   "taille": 120,
+   "lueur": [
+    220,
+    150,
+    255
+   ],
+   "eclat": [
+    200,
+    120,
+    240
+   ]
+  },
+  {
+   "sprite": "grotte",
+   "nom": "Grotte d'émergence",
+   "nom_en": "Emergence Cave",
+   "x": 0.1667,
+   "y": 0.7545,
+   "taille": 120,
+   "taille_nom": 28
+  },
+  {
+   "sprite": "belvedere",
+   "nom": "Belvédère oublié",
+   "nom_en": "Forgotten Overlook",
+   "sous": "FORGOTTEN OVERLOOK",
+   "x": 0.6667,
+   "y": 0.6364,
+   "taille": 110,
+   "taille_nom": 28
+  },
+  {
+   "sprite": "autel_a",
+   "x": 0.6562,
+   "y": 0.5091,
+   "taille": 60,
+   "lueur": [
+    255,
+    205,
+    110
+   ]
+  },
+  {
+   "sprite": "autel_b",
+   "x": 0.8125,
+   "y": 0.6,
+   "taille": 60,
+   "lueur": [
+    255,
+    205,
+    110
+   ]
+  },
+  {
+   "sprite": "pont",
+   "x": 0.5542,
+   "y": 0.3373,
+   "taille": 70
+  },
+  {
+   "sprite": "ruines_nord",
+   "x": 0.5833,
+   "y": 0.1455,
+   "taille": 95
+  },
+  {
+   "sprite": "arbre_violet_e",
+   "x": 0.7604,
+   "y": 0.2,
+   "taille": 180,
+   "lueur": [
+    220,
+    150,
+    255
+   ],
+   "eclat": [
+    200,
+    120,
+    240
+   ]
+  },
+  {
+   "sprite": "rose_vents",
+   "x": 0.93,
+   "y": 0.13,
+   "taille": 150,
+   "repere": false
+  }
+ ],
+ "textes": [
+  {
+   "texte": "Bois abandonnés",
+   "texte_en": "Forlorn Woods",
+   "sous": "FORLORN WOODS",
+   "x": 0.84,
+   "y": 0.3,
+   "taille": 40
+  },
+  {
+   "texte": "Contreforts de la Désolation",
+   "texte_en": "Dragonblight Foothills",
+   "sous": "DRAGONBLIGHT FOOTHILLS",
+   "x": 0.5,
+   "y": 0.93,
+   "taille": 44
+  }
+ ]
+}
