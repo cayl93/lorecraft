@@ -1,0 +1,62 @@
+[
+ {
+  "nom": "Col de l'écoulement",
+  "x": 0.235,
+  "y": 0.1,
+  "article": ""
+ },
+ {
+  "nom": "Le Grand Arbre",
+  "x": 0.12,
+  "y": 0.32,
+  "article": ""
+ },
+ {
+  "nom": "Bois abandonnés",
+  "x": 0.455,
+  "y": 0.4,
+  "article": ""
+ },
+ {
+  "nom": "Ruines elfiques",
+  "x": 0.25,
+  "y": 0.47,
+  "article": ""
+ },
+ {
+  "nom": "Commandement de Saccage-soleil",
+  "x": 0.775,
+  "y": 0.48,
+  "article": ""
+ },
+ {
+  "nom": "Belvédère oublié",
+  "x": 0.34,
+  "y": 0.6,
+  "article": ""
+ },
+ {
+  "nom": "Vallée des cristaux",
+  "x": 0.19,
+  "y": 0.62,
+  "article": ""
+ },
+ {
+  "nom": "Le Fourré délié",
+  "x": 0.68,
+  "y": 0.62,
+  "article": ""
+ },
+ {
+  "nom": "Grotte d'émergence",
+  "x": 0.1,
+  "y": 0.665,
+  "article": ""
+ },
+ {
+  "nom": "Surplomb de Coursevent",
+  "x": 0.745,
+  "y": 0.8,
+  "article": ""
+ }
+]

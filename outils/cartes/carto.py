@@ -1,0 +1,340 @@
+"""Générateur de cartes Lorecraft.
+Usage : python3 carto.py fiche.json sortie.jpg
+La fiche décrit la carte en coordonnées normalisées (0 à 1)."""
+import cv2, numpy as np, math, random, json, sys, os
+import cairocffi as cairo
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from montagnes import montagne, chaine
+ICI=os.path.dirname(os.path.abspath(__file__))
+SPR=os.path.join(ICI,'sprites'); POL=os.path.join(ICI,'polices')
+
+NETTOYER={'autel_a','autel_b','campement','temple','tour_coursevent','porte'}
+def charger(f): return json.load(open(f,encoding='utf-8'))
+
+class Carte:
+    def __init__(s,fiche):
+        s.f=fiche; s.W,s.H=fiche.get('taille',[1800,1200]); s.seed=fiche.get('graine',7)
+        s.r=random.Random(s.seed); s.np=np.random.default_rng(s.seed)
+        yy,xx=np.mgrid[0:s.H,0:s.W].astype(np.float32); s.X=xx/s.W; s.Y=yy/s.H
+        s.interdit=np.zeros((s.H,s.W),np.uint8)   # où l'on ne sème pas de relief
+        s.reperes=[]
+    # ---------- bruit ----------
+    def bruit(s,sc,k):
+        r=np.random.default_rng(s.seed*100+k).random((max(2,s.H//sc),max(2,s.W//sc))).astype(np.float32)
+        return cv2.resize(r,(s.W,s.H),interpolation=cv2.INTER_CUBIC)
+    def fbm(s,k,echelles=(300,120,50,20,8),poids=(1,.6,.35,.2,.12)):
+        n=sum(p*s.bruit(e,k+i) for i,(e,p) in enumerate(zip(echelles,poids))); n-=n.min(); return n/n.max()
+    def px(s,p): return (p[0]*s.W,p[1]*s.H)
+    @staticmethod
+    def lerp(img,col,a):
+        col=np.array(col[::-1],np.float32).reshape(1,1,3); a=a[...,None]; return img*(1-a)+col*a   # col en RGB
+    # ---------- papier ----------
+    def papier(s):
+        p=s.f.get('papier',{}); n1=s.fbm(1); n2=s.fbm(50,(80,30,12,5),(1,.6,.4,.3))
+        img=np.dstack([np.full((s.H,s.W),c,np.float32) for c in p.get('couleur',[214,163,80])[::-1]])
+        img=s.lerp(img,p.get('sombre',[168,112,52]),np.clip((n1-.45)*1.6,0,1)*.7)
+        img=s.lerp(img,p.get('clair',[236,206,150]),np.clip((.5-n1)*1.4,0,1)*.5)
+        img*=(0.9+0.2*n2[...,None])
+        edge=np.minimum.reduce([s.X,1-s.X,s.Y*s.H/s.W*1.0+0*s.Y,(1-s.Y)*s.H/s.W]) if False else np.minimum.reduce([s.X*s.W,(1-s.X)*s.W,s.Y*s.H,(1-s.Y)*s.H])/s.W
+        s.bord=edge+(s.fbm(9,(60,20,8),(1,.5,.3))-.5)*.035
+        s.img=img; s.n2=n2
+    def bords_brules(s):
+        s.img=s.lerp(s.img,[96,55,22],np.clip((.05-s.bord)/.045,0,1)*.85)
+        s.img=s.lerp(s.img,[25,15,8],np.clip((.012-s.bord)/.01,0,1))
+    # ---------- zones (lavis aquarelle) ----------
+    def masque_poly(s,pts,deforme,flou,k):
+        m=np.zeros((s.H,s.W),np.uint8)
+        cv2.fillPoly(m,[np.array([s.px(p) for p in pts],np.int32)],255,cv2.LINE_AA)
+        if deforme:
+            dx=(s.fbm(k,(160,60,20),(1,.5,.25))-.5)*2*deforme; dy=(s.fbm(k+7,(160,60,20),(1,.5,.25))-.5)*2*deforme
+            m=cv2.remap(m,(s.X*s.W+dx).astype(np.float32),(s.Y*s.H+dy).astype(np.float32),cv2.INTER_LINEAR)
+        m=m.astype(np.float32)/255
+        return cv2.GaussianBlur(m,(0,0),flou) if flou else m
+    def zones(s):
+        for i,z in enumerate(s.f.get('zones',[])):
+            m=s.masque_poly(z['forme'],z.get('deforme',45),z.get('flou',14),200+i*13)
+            n=s.fbm(300+i*7,(140,50,18),(1,.5,.3))
+            a=m*z.get('opacite',.7)*(0.8+0.4*n)
+            s.img=s.lerp(s.img,z['couleur'],a)
+            if 'coeur' in z:   # cœur plus foncé, marbré
+                c=np.clip((m-.55)*2.2,0,1)*np.clip((n-.35)*1.8,0,1)
+                s.img=s.lerp(s.img,z['coeur'],c*z.get('opacite_coeur',.55))
+            if z.get('eponge'):   # taches d'éponge foncées et paillettes claires
+                sp=s.fbm(700+i,(14,6,3),(1,.6,.4)); sp2=s.fbm(800+i,(40,16),(1,.5))
+                s.img=s.lerp(s.img,z.get('coeur',z['couleur']),m*np.clip((sp-.55)*3,0,1)*np.clip(sp2*1.4,0,1)*z['eponge'])
+                pts=s.np.random((s.H,s.W))>.99975
+                pa=cv2.GaussianBlur(pts.astype(np.float32),(0,0),1.1)*6
+                s.img=s.lerp(s.img,[240,200,255],np.clip(pa,0,1)*m*.8)
+            if 'reflet' in z:
+                s.img=s.lerp(s.img,z['reflet'],m*np.clip((.45-s.n2)*3,0,1)*.25)
+            # bord assombri (pigment qui s'accumule au bord du lavis)
+            e=np.clip(cv2.GaussianBlur(m,(0,0),3)-cv2.GaussianBlur(m,(0,0),12),0,1)
+            s.img=s.lerp(s.img,z.get('bord',[int(c*.7) for c in z['couleur']]),np.clip(e*3,0,1)*z.get('opacite_bord',.35))
+            if z.get('feuillage'): s.feuillage(z,m,n,i)
+            if z.get('sans_relief'): s.interdit|=(m>.5).astype(np.uint8)
+    def feuillage(s,z,m,n,i):
+        """Forêt peinte en touches : petites taches superposées, sombres au cœur, reflets en haut à gauche."""
+        F=z['feuillage']; t=F.get('taille',9); pas=t*.9; rr=random.Random(s.seed+i)
+        fonce=np.array(z.get('coeur',z['couleur']))/255; moyen=np.array(z['couleur'])/255; clair=np.array(z.get('reflet',z['couleur']))/255
+        sf,c=s.surface()
+        ys=np.arange(0,s.H,pas)
+        for j,y in enumerate(ys):
+            for x in np.arange((j%2)*pas/2,s.W,pas):
+                x2,y2=x+rr.uniform(-pas*.5,pas*.5),y+rr.uniform(-pas*.5,pas*.5)
+                if not (0<=x2<s.W and 0<=y2<s.H): continue
+                v=m[int(y2),int(x2)]
+                if v<.12 or rr.random()>F.get('densite',.9)*min(1,v*v*2.2): continue
+                prof=np.clip(v*.8+(n[int(y2),int(x2)]-.5)*.9,0,1)   # 1 = cœur sombre
+                col=moyen*(1-prof)+fonce*prof; col=np.clip(col*rr.uniform(.88,1.1),0,1)
+                for _ in range(2):
+                    rx=t*rr.uniform(.5,1.1)*(.7+.8*n[int(y2),int(x2)]); ry=rx*rr.uniform(.6,.9)
+                    c.save(); c.translate(x2+rr.uniform(-2,2),y2+rr.uniform(-2,2)); c.rotate(rr.uniform(0,math.pi)); c.scale(rx,ry)
+                    c.arc(0,0,1,0,2*math.pi); c.restore(); c.set_source_rgba(*col,F.get('opacite',.38)*min(1,v*1.4)); c.fill()
+                if rr.random()<F.get('reflets',.35)*(1-prof*.6):   # petit reflet clair sur le dessus de la touche
+                    c.new_path(); c.arc(x2-t*.15,y2-t*.2,t*.45,math.pi*1.05,math.pi*1.7)
+                    c.set_source_rgba(*clair,.45); c.set_line_width(1.6); c.stroke()
+                if rr.random()<F.get('ombres',.3)*prof:   # creux d'ombre sous la touche
+                    c.new_path(); c.arc(x2+t*.1,y2+t*.25,t*.5,math.pi*.15,math.pi*.85)
+                    c.set_source_rgba(*(fonce*.7),.4); c.set_line_width(1.8); c.stroke()
+        s.composer(sf,flou=F.get('flou',.9))
+    # ---------- surfaces cairo ----------
+    def surface(s,k=2):
+        sf=cairo.ImageSurface(cairo.FORMAT_ARGB32,s.W*k,s.H*k); c=cairo.Context(sf); c.scale(k,k); return sf,c
+    def composer(s,sf,k=2,flou=0):
+        a=np.ndarray((s.H*k,s.W*k,4),np.uint8,sf.get_data()).copy()
+        a=cv2.resize(a,(s.W,s.H),interpolation=cv2.INTER_AREA).astype(np.float32)/255   # BGRA prémultiplié
+        if flou: a=cv2.GaussianBlur(a,(0,0),flou)
+        al=a[...,3:4]; s.img=s.img*(1-al)+a[...,:3]*255
+    # ---------- rivières ----------
+    def spline(s,pts,n):
+        P=np.array(pts,np.float32); out=[]
+        for i in range(len(P)-1):
+            p0=P[max(i-1,0)];p1=P[i];p2=P[i+1];p3=P[min(i+2,len(P)-1)]
+            for t in np.linspace(0,1,max(2,n//(len(P)-1)),endpoint=False):
+                out.append(.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t**3))
+        out.append(P[-1]); return np.array(out)
+    def rivieres(s):
+        sf,c=s.surface()
+        for i,rv in enumerate(s.f.get('rivieres',[])):
+            P=s.spline([s.px(p) for p in rv['trace']],700)
+            d=np.gradient(P,axis=0); N=np.stack([-d[:,1],d[:,0]],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-6
+            # méandres : marche aléatoire lissée, plus ample au milieu
+            rr=np.random.default_rng(s.seed+i); w=np.cumsum(rr.normal(0,1,len(P)))
+            w=cv2.GaussianBlur(w.reshape(-1,1).astype(np.float32),(1,0),sigmaX=0,sigmaY=rv.get('lissage',9)).ravel()
+            w=w-np.linspace(w[0],w[-1],len(P)); w=w/ (np.abs(w).max()+1e-6)*rv.get('meandres',28)
+            P=P+N*w[:,None]
+            d=np.gradient(P,axis=0); N=np.stack([-d[:,1],d[:,0]],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-6
+            t=np.linspace(0,1,len(P)); w0,w1=rv.get('largeur',[8,24])
+            larg=(w0+(w1-w0)*t)*(1+.25*np.sin(t*37+i)*np.sin(t*11))
+            G=P+N*larg[:,None]/2; D=P-N*larg[:,None]/2
+            ink=rv.get('encre',[84,54,30]); eau=rv.get('couleur',[182,192,190])
+            c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; [c.line_to(*p) for p in D[::-1]]; c.close_path()
+            c.set_source_rgba(*[v/255 for v in eau],1); c.fill_preserve()
+            c.set_source_rgba(*[v/255 for v in ink],.95); c.set_line_width(3.4); c.stroke()
+            # berges plus sombres dans l'eau
+            c.new_path(); c.move_to(*G[0]); [c.line_to(*p) for p in G[1:]]; c.set_source_rgba(.45,.38,.28,.28); c.set_line_width(7); c.stroke()
+            c.new_path(); c.move_to(*D[0]); [c.line_to(*p) for p in D[1:]]; c.stroke()
+            # reflets
+            c.set_source_rgba(1,1,1,.35); c.set_line_width(1.2)
+            for j in range(0,len(P)-12,24):
+                q=P[j:j+8]+N[j:j+8]*(larg[j:j+8,None]*.18); c.move_to(*q[0]); [c.line_to(*p) for p in q[1:]]; c.stroke()
+            if 'lac' in rv:
+                L=rv['lac']; cx,cy=s.px((L['x'],L['y'])); rx,ry=L['rx']*s.W,L['ry']*s.H
+                pts=[]
+                for a in np.linspace(0,2*math.pi,60,endpoint=False):
+                    k=1+.06*math.sin(3*a+i)+.04*math.sin(5*a+2)
+                    pts.append((cx+math.cos(a)*rx*k,cy+math.sin(a)*ry*k))
+                c.move_to(*pts[0]); [c.line_to(*p) for p in pts[1:]]; c.close_path()
+                c.set_source_rgba(*[v/255 for v in eau],1); c.fill_preserve(); c.set_source_rgba(*[v/255 for v in ink],.95); c.set_line_width(2.6); c.stroke()
+            # zone interdite au relief
+            m=np.zeros((s.H,s.W),np.uint8)
+            cv2.polylines(m,[P.astype(np.int32)],False,1,int(w1+40))
+            if 'lac' in rv: cv2.ellipse(m,(int(cx),int(cy)),(int(rx+30),int(ry+30)),0,0,360,1,-1)
+            s.interdit|=m
+        s.composer(sf)
+    # ---------- routes ----------
+    def routes(s):
+        sf,c=s.surface()
+        for rt in s.f.get('routes',[]):
+            P=s.spline([s.px(p) for p in rt['trace']],300)
+            d=np.gradient(P,axis=0); N=np.stack([-d[:,1],d[:,0]],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-6
+            rr=np.random.default_rng(len(P)+int(P[0][0])); o=cv2.GaussianBlur(rr.normal(0,1,(len(P),1)).astype(np.float32),(1,0),sigmaX=0,sigmaY=4).ravel()*5
+            P=P+N*o[:,None]
+            c.new_path(); c.move_to(*P[0]); [c.line_to(*p) for p in P[1:]]
+            if rt.get('style','plein')=='pointille':
+                c.set_dash([9,7]); c.set_source_rgba(.33,.21,.12,.8); c.set_line_width(2.6); c.stroke(); c.set_dash([])
+            else:
+                c.set_source_rgba(.40,.27,.15,.8); c.set_line_width(5.5); c.stroke_preserve()
+                c.set_source_rgba(.80,.68,.50,.9); c.set_line_width(2.6); c.stroke()
+            m=np.zeros((s.H,s.W),np.uint8); cv2.polylines(m,[P.astype(np.int32)],False,1,22); s.interdit|=m
+        s.composer(sf)
+    def falaises(s):
+        sf,c=s.surface()
+        from montagnes import pinceau
+        for fa in s.f.get('falaises',[]):
+            P=s.spline([s.px(p) for p in fa['trace']],200); rr=random.Random(len(P))
+            d=np.gradient(P,axis=0); N=np.stack([-d[:,1],d[:,0]],1); N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-6
+            if fa.get('sens',1)<0: N=-N
+            dent=[tuple(p+N[i]*(4*abs(math.sin(i*.35))+rr.uniform(-1,1))) for i,p in enumerate(P)]
+            for i in range(0,len(P),9):   # hachures courtes sous la falaise
+                a=P[i]+N[i]*5; b=a+N[i]*rr.uniform(6,11)+d[i]/np.linalg.norm(d[i])*rr.uniform(-2,2)
+                pinceau(c,[tuple(a),tuple(b)],1.8,(.40,.27,.15),.6,None,(0,.9))
+            pinceau(c,dent,3.4,(.42,.28,.15),.95,rr,(.05,.05))
+            pinceau(c,[tuple(p+N[i]*3) for i,p in enumerate(dent)],2.0,(.80,.68,.50),.6,rr,(.1,.1))
+            m=np.zeros((s.H,s.W),np.uint8); cv2.polylines(m,[P.astype(np.int32)],False,1,40); s.interdit|=m
+        s.composer(sf)
+    # ---------- lieux : zones réservées avant le relief ----------
+    def reserver_lieux(s):
+        for l in s.f.get('lieux',[]):
+            x,y=s.px((l['x'],l['y'])); t=l.get('taille',80)
+            cv2.ellipse(s.interdit,(int(x),int(y)),(int(t*.75),int(t*.7)),0,0,360,1,-1)
+            if l.get('nom'):  # bande pour l'étiquette
+                ly=y+t*.5+20 if l.get('etiquette','dessous')=='dessous' else y-t*.5-20
+                cv2.rectangle(s.interdit,(int(x-len(l['nom'])*7),int(ly-16)),(int(x+len(l['nom'])*7),int(ly+22)),1,-1)
+        for t in s.f.get('textes',[]):
+            x,y=s.px((t['x'],t['y'])); n=len(t['texte'])*t.get('taille',40)*.36
+            cv2.rectangle(s.interdit,(int(x-n),int(y-t.get('taille',40)*.6)),(int(x+n),int(y+t.get('taille',40)*1.1)),1,-1)
+    # ---------- relief ----------
+    def relief(s):
+        R=s.f.get('relief',{}); ms=[]
+        for ch in R.get('chaines',[]):
+            ms+=chaine(None,[s.px(p) for p in ch['trace']],ch.get('largeur',90),ch.get('densite',1),ch.get('taille',90),s.r)
+        ok=lambda x,y: 0<=x<s.W and 0<=y<s.H and not s.interdit[int(y),int(x)] and s.bord[int(y),int(x)]>.06 and y<R.get('limite_bas',.9)*s.H
+        ms=[m for m in ms if ok(m[0],m[1])]
+        # remplissage automatique des vides
+        rp=R.get('remplir')
+        if rp:
+            zm=np.zeros((s.H,s.W),np.float32)
+            for f in rp['formes']: zm=np.maximum(zm,s.masque_poly(f,40,0,999))
+            t=rp.get('taille',80); pas=t*rp.get('pas',.5)
+            occ=np.zeros((s.H,s.W),np.uint8)
+            for x,y,tt in ms: cv2.circle(occ,(int(x),int(y)),int(tt*.38),1,-1)
+            ys=np.arange(pas/2,s.H,pas)
+            for j,y in enumerate(ys):
+                for x in np.arange(pas/2+(j%2)*pas/2,s.W,pas):
+                    x2,y2=x+s.r.uniform(-pas*.6,pas*.6),y+s.r.uniform(-pas*.5,pas*.5)
+                    if ok(x2,y2) and zm[int(y2),int(x2)]>.5 and not occ[int(y2),int(x2)] and s.r.random()<rp.get('densite',.8):
+                        ms.append((x2,y2,t*s.r.uniform(.75,1.15))); cv2.circle(occ,(int(x2),int(y2)),int(t*.3),1,-1)
+        sf,c=s.surface()
+        for x,y,t in sorted(ms,key=lambda m:m[1]): montagne(c,x,y,t,s.r,R.get('trait',1.0)*t/90)
+        s.composer(sf)
+    # ---------- lieux (sprites) ----------
+    def pil(s):
+        s.P=Image.fromarray(cv2.cvtColor(np.clip(s.img,0,255).astype(np.uint8),cv2.COLOR_BGR2RGB)).convert('RGBA')
+    def sprite(s,nom,cx,cy,hauteur,retourne=False,ombre=True,lueur=None,eclat=None):
+        ic=Image.open(os.path.join(SPR,nom+'.png')).convert('RGBA')
+        if nom=='tour_coursevent':
+            a=np.array(ic); hsv=cv2.cvtColor(cv2.cvtColor(a[...,:3],cv2.COLOR_RGB2BGR),cv2.COLOR_BGR2HSV)
+            a[...,3]=np.where((hsv[...,0]>125)&(hsv[...,0]<165)&(hsv[...,1]>40),0,a[...,3]); ic=Image.fromarray(a)
+        if nom in NETTOYER:   # retire le fond pâle autour des petites icônes
+            a=np.array(ic); hsv=cv2.cvtColor(cv2.cvtColor(a[...,:3],cv2.COLOR_RGB2BGR),cv2.COLOR_BGR2HSV).astype(np.float32)
+            k=np.clip((hsv[...,1]-45)/40,0,1)*np.clip((235-hsv[...,2])/40+.3,0,1)
+            k=np.maximum(k,np.clip((140-hsv[...,2])/40,0,1))
+            a[...,3]=(a[...,3]*np.clip(k,0,1)).astype(np.uint8); ic=Image.fromarray(a)
+        if eclat:   # rend la couronne plus lumineuse (mode écran)
+            a=np.array(ic).astype(np.float32); col=np.array(eclat,np.float32)
+            a[...,:3]=255-(255-a[...,:3])*(255-col*.3)/255; ic=Image.fromarray(a.astype(np.uint8))
+        if retourne: ic=ic.transpose(Image.FLIP_LEFT_RIGHT)
+        k=hauteur/ic.height; ic=ic.resize((max(1,int(ic.width*k)),max(1,int(hauteur))),Image.LANCZOS)
+        x,y=int(cx-ic.width/2),int(cy-ic.height/2)
+        if lueur:   # lueur qui épouse la silhouette (couronne des arbres de cristal)
+            pad=40; A=Image.new('L',(ic.width+2*pad,ic.height+2*pad),0); A.paste(ic.getchannel('A').point(lambda v:255 if v>170 else 0).filter(ImageFilter.MinFilter(3)),(pad,pad))
+            for rayon,force in ((max(3,hauteur*.1),1.3),(max(2,hauteur*.04),.9)):
+                gl=Image.new('RGBA',A.size,tuple(lueur)+(0,)); gl.putalpha(A.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(rayon)).point(lambda v:min(255,int(v*force))))
+                s.P.alpha_composite(gl,(x-pad,y-pad))
+            ombre=False
+        if ombre:
+            sh=Image.new('RGBA',ic.size,(50,25,10,0)); sh.putalpha(ic.getchannel('A').point(lambda v:int(v*.4)))
+            s.P.alpha_composite(sh.filter(ImageFilter.GaussianBlur(5)),(x+5,y+6))
+        s.P.alpha_composite(ic,(x,y))
+    def lieux(s):
+        halo=Image.new('RGBA',(s.W,s.H),(0,0,0,0)); d=ImageDraw.Draw(halo)
+        for l in s.f.get('lieux',[]):
+            if 'halo' in l:
+                x,y=s.px((l['x'],l['y'])); t=l.get('taille',80); col=tuple(l['halo'])+(200,)
+                d.ellipse([x-t*.6,y-t*.6,x+t*.6,y+t*.35],fill=col)
+        hb=np.array(halo.filter(ImageFilter.GaussianBlur(18))).astype(np.float32)/255
+        base=np.array(s.P).astype(np.float32)/255; a=hb[...,3:4]*1.6
+        scr=1-(1-base[...,:3])*(1-hb[...,:3]*np.clip(a,0,1))
+        base[...,:3]=scr; s.P=Image.fromarray((np.clip(base,0,1)*255).astype(np.uint8))
+        for l in sorted(s.f.get('lieux',[]),key=lambda l:l['y']):
+            x,y=s.px((l['x'],l['y']))
+            if l.get('sprite'): s.sprite(l['sprite'],x,y,l.get('taille',80),l.get('retourne',False),lueur=l.get('lueur'),eclat=l.get('eclat'))
+            if l.get('repere',True) and l.get('nom'): s.reperes.append({'nom':l['nom'],'x':round(l['x'],4),'y':round(l['y'],4),'article':l.get('article','')})
+    # ---------- textes ----------
+    def police(s,f,t): return ImageFont.truetype(os.path.join(POL,f),int(t))
+    def ecrire(s,txt,x,y,taille,fonte='IMFeENsc28P.ttf',style='or',espace=0,ancre='mm'):
+        lay=Image.new('RGBA',(s.W,s.H),(0,0,0,0)); d=ImageDraw.Draw(lay); f=s.police(fonte,taille)
+        if espace: txt=(' '*espace).join(txt)
+        if style=='or':
+            sh=Image.new('RGBA',(s.W,s.H),(0,0,0,0)); ImageDraw.Draw(sh).text((x+2,y+3),txt,font=f,anchor=ancre,fill=(30,15,5,200),stroke_width=3,stroke_fill=(30,15,5,200))
+            s.P.alpha_composite(sh.filter(ImageFilter.GaussianBlur(3)))
+            d.text((x,y),txt,font=f,anchor=ancre,fill=(238,204,128,255),stroke_width=max(2,int(taille/14)),stroke_fill=(58,34,14,255))
+        elif style=='grave':   # grandes régions : or patiné, sans contour noir
+            sh=Image.new('RGBA',(s.W,s.H),(0,0,0,0)); ImageDraw.Draw(sh).text((x+2,y+2),txt,font=f,anchor=ancre,fill=(60,35,10,150))
+            s.P.alpha_composite(sh.filter(ImageFilter.GaussianBlur(2)))
+            d.text((x,y),txt,font=f,anchor=ancre,fill=(118,78,32,235))
+        else:
+            d.text((x,y),txt,font=f,anchor=ancre,fill=(62,38,18,255))
+        s.P.alpha_composite(lay)
+    def etiquettes(s):
+        for l in s.f.get('lieux',[]):
+            if not l.get('nom'): continue
+            x,y=s.px((l['x'],l['y'])); t=l.get('taille',80); tl=l.get('taille_nom',22)
+            dy=(t*.5+tl*.8) if l.get('etiquette','dessous')=='dessous' else -(t*.5+tl*(1.6 if l.get('sous') else .8))
+            dx=l.get('decalage',[0,0]); x+=dx[0]*s.W; y+=dx[1]*s.H
+            s.ecrire(l['nom'],x,y+dy,tl)
+            if l.get('sous'): s.ecrire(l['sous'],x,y+dy+tl*.95,tl*.52,'Cinzel.ttf','or')
+        for t in s.f.get('textes',[]):
+            s.ecrire(t['texte'],*s.px((t['x'],t['y'])),t.get('taille',40),t.get('police','CinzelDecorative-Bold.ttf'),t.get('style','grave'),t.get('espace',0))
+            if t.get('sous'): s.ecrire(t['sous'],s.px((t['x'],t['y']))[0],s.px((t['x'],t['y']))[1]+t.get('taille',40)*.85,t.get('taille',40)*.42,'Cinzel.ttf',t.get('style','grave'),1)
+    # ---------- cadre ----------
+    def cadre(s):
+        for nom,coin,k in (('_coin_hg','hg',1.25),('_coin_bd','bd',1.25)):
+            c=cv2.imread(os.path.join(SPR,nom+'.png')); c=cv2.resize(c,None,fx=k,fy=k); h,w=c.shape[:2]
+            y,x=np.mgrid[0:h,0:w]/np.array([h,w]).reshape(2,1,1); dd=(x+y) if coin=='hg' else (2-x-y)
+            a=np.clip((1.05-dd)/.35,0,1)
+            im=Image.fromarray(np.dstack([cv2.cvtColor(c,cv2.COLOR_BGR2RGB),(a*255).astype(np.uint8)]))
+            s.P.alpha_composite(im,(0,0) if coin=='hg' else (s.W-w,s.H-h))
+        T=s.f.get('titre')
+        if T:
+            b=cv2.imread(os.path.join(SPR,'_banniere.png')); bh,bw=b.shape[:2]
+            m=np.zeros((bh,bw),np.float32); cv2.rectangle(m,(100,8),(575,80),1,-1)
+            cv2.ellipse(m,(55,60),(55,28),0,0,360,1,-1); cv2.ellipse(m,(615,60),(55,28),0,0,360,1,-1); m=cv2.GaussianBlur(m,(0,0),3)
+            k=T.get('echelle',1.3)
+            bi=Image.fromarray(np.dstack([cv2.cvtColor(b,cv2.COLOR_BGR2RGB),(m*255).astype(np.uint8)])).resize((int(bw*k),int(bh*k)),Image.LANCZOS)
+            bx,by=int(T.get('x',.5)*s.W-bi.width/2),int(T.get('y',.01)*s.H)
+            sh=Image.new('RGBA',bi.size,(40,20,5,0)); sh.putalpha(bi.getchannel('A').point(lambda v:int(v*.5)))
+            s.P.alpha_composite(sh.filter(ImageFilter.GaussianBlur(6)),(bx+5,by+7)); s.P.alpha_composite(bi,(bx,by))
+            s.ecrire(T['texte'],bx+bi.width/2,by+40*k,30*k,'IMFeENsc28P.ttf','encre')
+            if T.get('sous'): s.ecrire(T['sous'],bx+bi.width/2,by+64*k,13*k,'Cinzel.ttf','encre')
+    # ---------- passe finale ----------
+    def finition(s):
+        a=cv2.cvtColor(np.array(s.P.convert('RGB')),cv2.COLOR_RGB2BGR).astype(np.float32)
+        # grain de papier et fibres, appliqués partout pour unifier
+        g=s.fbm(500,(6,3,2),(1,.7,.5)); fib=cv2.GaussianBlur(s.np.random((s.H,s.W)).astype(np.float32),(0,0),sigmaX=6,sigmaY=.6)
+        fib=(fib-fib.mean())/fib.std()
+        sp=s.fbm(900,(10,4,2),(1,.6,.4))
+        a*= (0.90+0.14*g[...,None]+0.004*fib[...,None])*(0.94+0.1*sp[...,None])
+        # léger flou pour fondre le vectoriel dans la peinture, puis netteté douce
+        b=cv2.GaussianBlur(a,(0,0),0.55); a=cv2.addWeighted(b,1.3,cv2.GaussianBlur(b,(0,0),2.5),-.3,0)
+        # transfert des couleurs vers la carte de référence
+        ref=s.f.get('reference')
+        if ref and os.path.exists(os.path.join(ICI,ref)):
+            R=cv2.cvtColor(cv2.imread(os.path.join(ICI,ref)),cv2.COLOR_BGR2LAB).astype(np.float32)
+            L=cv2.cvtColor(np.clip(a,0,255).astype(np.uint8),cv2.COLOR_BGR2LAB).astype(np.float32)
+            k=s.f.get('force_reference',.35)
+            for c in range(3):
+                m1,s1=L[...,c].mean(),L[...,c].std(); m2,s2=R[...,c].mean(),R[...,c].std()
+                L[...,c]=L[...,c]*(1-k)+((L[...,c]-m1)*(s2/s1)+m2)*k
+            a=cv2.cvtColor(np.clip(L,0,255).astype(np.uint8),cv2.COLOR_LAB2BGR).astype(np.float32)
+        # vignette
+        v=np.clip(1-((s.X-.5)**2+(s.Y-.5)**2)*.5,0,1); a*=v[...,None]**.6
+        s.final=np.clip(a,0,255).astype(np.uint8)
+    def rendre(s,sortie):
+        s.papier(); s.zones(); s.reserver_lieux(); s.rivieres(); s.routes(); s.falaises(); s.relief(); s.bords_brules()
+        s.pil(); s.lieux(); s.etiquettes(); s.cadre(); s.finition()
+        cv2.imwrite(sortie,s.final,[cv2.IMWRITE_JPEG_QUALITY,92])
+        json.dump(s.reperes,open(os.path.splitext(sortie)[0]+'-reperes.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+if __name__=='__main__':
+    Carte(charger(sys.argv[1])).rendre(sys.argv[2])

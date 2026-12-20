@@ -1,0 +1,44 @@
+# Générateur de cartes Lorecraft
+
+Produit une carte dessinée (parchemin, lavis, montagnes au pinceau, forêts en touches, rivières, routes, falaises, monuments, noms dorés) à partir d'une **fiche JSON**, dans le style de la carte de Crystalsong Forest.
+
+Ce dossier n'est pas utilisé par le site : c'est un outil.
+
+## Utilisation
+
+```bash
+pip install opencv-python-headless numpy pillow cairocffi
+python3 carto.py fiches/crystalsong.json sortie.jpg
+```
+
+Le rendu prend environ 5 secondes. Le script écrit aussi `sortie-reperes.json` : la liste des lieux nommés avec leurs coordonnées normalisées (0 à 1), prête à devenir des repères dans l'onglet Carte.
+
+## La fiche
+
+Toutes les coordonnées sont normalisées : `[x, y]` entre 0 et 1, origine en haut à gauche.
+
+| Clé | Rôle |
+|---|---|
+| `taille`, `graine` | Taille en pixels (défaut 1800 × 1200) ; graine du hasard (même graine = même carte). |
+| `reference`, `force_reference` | Image dont on reprend l'équilibre des couleurs, et dans quelle mesure (0 à 1). |
+| `titre` | Bannière : `texte`, `sous`, `x`, `y`, `echelle`. |
+| `zones` | Lavis de terrain : `forme` (polygone), `couleur`, `opacite`, `deforme` (bords irréguliers, px), `flou`, `coeur` (couleur foncée au centre), `reflet`, `eponge` (taches), `feuillage` (forêt en touches : `taille`, `densite`, `opacite`, `reflets`, `ombres`, `flou`), `sans_relief` (aucune montagne dedans). |
+| `rivieres` | `trace`, `largeur` [source, embouchure], `meandres` (px), `lissage`, `couleur`, `lac` {`x`, `y`, `rx`, `ry`}. |
+| `routes` | `trace`, `style` (`plein` ou `pointille`). |
+| `falaises` | `trace`, `sens` (1 ou -1 : côté des hachures). |
+| `relief` | `chaines` (`trace`, `largeur`, `taille`, `densite`) ; `remplir` (`formes`, `taille`, `densite`, `pas`) sème du relief dans les vides ; `limite_bas`. |
+| `lieux` | `sprite` (nom d'un fichier de `sprites/`, facultatif), `x`, `y`, `taille` (hauteur en px), `nom`, `sous`, `taille_nom`, `etiquette` (`dessous` ou `dessus`), `decalage`, `retourne`, `lueur` (halo qui épouse la silhouette, couleur RVB), `eclat` (éclaircit le symbole), `repere` (false pour l'exclure de la liste des repères), `article` (id d'article du wiki). |
+| `textes` | Grands noms de régions : `texte`, `sous`, `x`, `y`, `taille`, `police`, `style` (`grave`, `or`, `encre`). |
+
+Les montagnes ont cinq formes tirées au hasard : pic, pics jumeaux, plateau à falaises, aiguille, colline (voir `FORMES` dans `montagnes.py`).
+
+## Ordre de rendu
+
+papier → zones (lavis, éponge, feuillage) → rivières → routes → falaises → relief → bords brûlés → monuments → noms → cadre et bannière → grain, couleurs de la référence, vignette.
+
+## Contenu
+
+- `carto.py` : le générateur ; `montagnes.py` : dessin des montagnes et coups de pinceau.
+- `sprites/` : monuments découpés sur les cartes de Crystalsong (arbres de cristal, Grand Arbre, ruines, grotte, belvédère, cristaux, pont, rose des vents, temple, autels, campement, porte, tour) ; les fichiers qui commencent par `_` servent au cadre.
+- `polices/` : Cinzel, Cinzel Decorative, IM Fell English SC (Google Fonts, licence SIL Open Font License).
+- `fiches/crystalsong.json` : fiche de la Forêt du Chant de cristal ; `exemples/` : son rendu et ses repères.
