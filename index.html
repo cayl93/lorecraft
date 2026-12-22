@@ -4115,7 +4115,7 @@ function table(c) {
   if (sc) {
     el("p", { class: "trad", text: [sc.titre, sc.lieu, sc.domaine && nomDomaine(sc.domaine)].filter(Boolean).join(" · ") }, c);
     if (NOTE_DOMAINE[sc.domaine]) el("p", { class: "aide", html: md(NOTE_DOMAINE[sc.domaine]) }, c);
-    pnjsPresents(c, sc, true);
+    pnjsPresents(c, sc, true); pjsPresents(c, sc);
     if (sc.points) el("div", { class: "mj-puces", html: puces(sc.points) }, c);
     if (sc.lire) { const dl = el("details", {}, c); el("summary", { text: "Texte à lire aux joueurs" }, dl); el("div", { class: "corps a-lire", html: md(sc.lire) }, dl); }
     if (sc.notes || sc.indices || sc.suites) {
@@ -4260,6 +4260,24 @@ function pnjsPresents(c, sc, mj) {
     if (mj && cid && (T.combattants || []).length && !(T.combattants || []).some(k => k.ref === x.id)) { const a = bouton(f, "+⚔", () => { const n = trier([...(T.combattants || []), combattantDe(x, 0)]); ecrireT({ ...T, combattants: n }); etat(x.nom + " entre dans le combat"); }, "btn mini ecriture"); a.title = "Ajouter " + x.nom + " au combat en cours"; a.setAttribute("aria-label", a.title); }
   });
 }
+// Portraits des personnages joueurs : un bouton par personnage. Recliquer sur celui qui est à l'écran ramène l'image de la scène (ou la carte si elle est montrée).
+function pjsPresents(c, sc) {
+  const l = pjs(); if (!cid || !l.length) return;
+  const box = el("div", { class: "pnjs-presents pjs-presents" }, c);
+  el("h4", { text: "Personnages joueurs" }, box);
+  const g = el("div", { class: "pp-liste" }, box);
+  l.forEach(x => {
+    const f = el("div", { class: "pp" }, g);
+    const n = el("span", { class: "pp-nom", style: "display:inline-flex;align-items:center;gap:6px" }, f); avatar(n, { nom: x.nom, camp: "pj", ref: x.id }, "av-pp"); el("span", { text: x.nom || "Sans nom" }, n);
+    if (!x.image) { el("small", { class: "aide", text: "pas de portrait", style: "padding:0 6px" }, f); return; }
+    const enCours = !!T.affiche && T.affiche.image === x.image && (T.tele === "image" || ((T.tele || "auto") === "auto" && !PL.visible));
+    const t = bouton(f, enCours ? "📡 À l'écran" : "📡 Montrer", () => {
+      if (enCours) { ecrireT({ ...T, affiche: sc && sc.image ? { titre: "", texte: "", image: sc.image } : null, tele: "auto" }); etat("Retour à la scène"); }
+      else teleMontrer({ titre: "", texte: "", image: x.image });
+    }, "btn mini ecriture" + (enCours ? " or" : ""));
+    t.title = enCours ? "Retirer le portrait et revenir à la scène" : "Montrer le portrait de " + x.nom + " aux joueurs"; t.setAttribute("aria-label", t.title);
+  });
+}
 function mjScene(c) {
   const scenes = elementsDe("scene"), i = scenes.findIndex(x => x.id === T.scene), sc = EL[T.scene];
   const t = el("div", { class: "barre mj-tete" }, c); el("h2", { text: "Scène" }, t);
@@ -4288,7 +4306,7 @@ function mjScene(c) {
       autres.forEach(r => bouton(p, "⚔ Lancer « " + r.titre + " »", () => lancer(r), "btn ecriture"));
     }
   }
-  pnjsPresents(c, sc, true);
+  pnjsPresents(c, sc, true); pjsPresents(c, sc);
   if (sc.points) el("div", { class: "mj-puces", html: puces(sc.points) }, c);
   else el("p", { class: "aide", text: "Pas encore de notes en puces : modifie la scène pour en ajouter." }, c);
   const plus = [["À lire aux joueurs", sc.lire, true], ["Notes complètes", sc.notes], ["Indices et secrets", sc.indices], ["Suites possibles", sc.suites]].filter(x => x[1]);
