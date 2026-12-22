@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=49"></script>
+<script src="blobs/index.js?v=50"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -5392,14 +5392,22 @@ function plateauScene(parent, mj, cleVue) {
       const cle = ch[b].x + ":" + ch[b].y; if (faits.has(cle)) return; faits.add(cle);
       const bord = centreCase(p, ch[b - 1].x, ch[b - 1].y), fond = centreCase(p, ch[Math.min(ch.length - 1, b + 2)].x, ch[Math.min(ch.length - 1, b + 2)].y);
       // centre des vagues : un peu dans le noir ; elles s'ouvrent vers le groupe
-      const ang = Math.atan2(bord.y - fond.y, bord.x - fond.x), ouv = 0.85;
+      const ang = Math.atan2(bord.y - fond.y, bord.x - fond.x), ouv = 0.7;
+      // les vagues restent dans les couloirs : on les découpe sur les cases de sol autour de leur source
+      const cf = ch[Math.min(ch.length - 1, b + 2)], n3 = nbCases(p); let dClip = "";
+      // seulement le sol qu'on atteint en marchant (pas celui d'un couloir voisin, de l'autre côté d'un mur)
+      const atteint = new Map([[cf.x + ":" + cf.y, 0]]), fil = [cf];
+      for (let q = 0; q < fil.length; q++) { const c = fil[q], dc = atteint.get(c.x + ":" + c.y); if (dc >= 4) continue; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const v = { x: c.x + di, y: c.y + dj }, kv = v.x + ":" + v.y; if ((di || dj) && !atteint.has(kv) && estSol(p, v.x, v.y, n3) && distCases(p, c, v) === 1) { atteint.set(kv, dc + 1); fil.push(v); } } }
+      for (const kv of atteint.keys()) { const [ii, jj] = kv.split(":").map(Number); dClip += p.hex ? "M" + coinsHex(p, ii, jj).map(q => q[0].toFixed(1) + " " + q[1].toFixed(1)).join("L") + "Z" : `M${p.ox + ii * p.case} ${p.oy + jj * p.case}h${p.case}v${p.case}h${-p.case}Z`; }
+      const idc = "son-" + k.id, cp = document.createElementNS(NSV, "clipPath"); cp.setAttribute("id", idc); const cpp = document.createElementNS(NSV, "path"); cpp.setAttribute("d", dClip); cp.appendChild(cpp); sv.appendChild(cp);
+      const grp = document.createElementNS(NSV, "g"); grp.setAttribute("clip-path", `url(#${idc})`); sv.appendChild(grp);
       const arc = r => { const a1 = ang - ouv, a2 = ang + ouv; return `M${(fond.x + r * Math.cos(a1)).toFixed(1)} ${(fond.y + r * Math.sin(a1)).toFixed(1)}A${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${(fond.x + r * Math.cos(a2)).toFixed(1)} ${(fond.y + r * Math.sin(a2)).toFixed(1)}`; };
-      const rs = [0.6, 1.2, 1.8, 2.4, 3.0, 3.6, 4.2].map(m => m * pas), dur = 1.8;
+      const rs = [0.5, 0.9, 1.3, 1.7, 2.1, 2.5, 2.9].map(m => m * pas), dur = 2.2;
       for (let n2 = 0; n2 < 3; n2++) {
-        const a3 = document.createElementNS(NSV, "path"); a3.setAttribute("d", arc(rs[0])); a3.setAttribute("fill", "none"); a3.setAttribute("stroke", "rgba(190,222,255,1)"); a3.setAttribute("stroke-width", Math.max(2, pas * .3)); a3.setAttribute("stroke-linecap", "round"); a3.setAttribute("opacity", "0");
+        const a3 = document.createElementNS(NSV, "path"); a3.setAttribute("d", arc(rs[0])); a3.setAttribute("fill", "none"); a3.setAttribute("stroke", "rgba(190,222,255,1)"); a3.setAttribute("stroke-width", Math.max(1.5, pas * .17)); a3.setAttribute("stroke-linecap", "round"); a3.setAttribute("opacity", "0");
         const an = document.createElementNS(NSV, "animate"); an.setAttribute("attributeName", "d"); an.setAttribute("values", rs.map(arc).join(";")); an.setAttribute("dur", dur + "s"); an.setAttribute("begin", (n2 * dur / 3).toFixed(2) + "s"); an.setAttribute("repeatCount", "indefinite"); a3.appendChild(an);
-        const ao = document.createElementNS(NSV, "animate"); ao.setAttribute("attributeName", "opacity"); ao.setAttribute("values", "0;.95;.7;0"); ao.setAttribute("keyTimes", "0;.15;.6;1"); ao.setAttribute("dur", dur + "s"); ao.setAttribute("begin", (n2 * dur / 3).toFixed(2) + "s"); ao.setAttribute("repeatCount", "indefinite"); a3.appendChild(ao);
-        sv.appendChild(a3);
+        const ao = document.createElementNS(NSV, "animate"); ao.setAttribute("attributeName", "opacity"); ao.setAttribute("values", "0;.55;.35;0"); ao.setAttribute("keyTimes", "0;.15;.6;1"); ao.setAttribute("dur", dur + "s"); ao.setAttribute("begin", (n2 * dur / 3).toFixed(2) + "s"); ao.setAttribute("repeatCount", "indefinite"); a3.appendChild(ao);
+        grp.appendChild(a3);
       }
     });
   }
