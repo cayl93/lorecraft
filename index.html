@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=40"></script>
+<script src="blobs/index.js?v=41"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -654,6 +654,13 @@ body.mode-tele header, body.mode-tele .barre-app { display: none !important; }
 nav.modes-jdr, nav.sous-onglets { flex-shrink: 0; }
 nav.tel-nav { margin: 0; border-radius: 0; border: 0; border-top: 1px solid var(--trait); gap: 0; }
 .mj-grille { display: grid; grid-template-columns: minmax(340px, 1.15fr) minmax(340px, 1fr) minmax(280px, .78fr); gap: 12px; flex: 1; min-height: 0; width: 100%; }
+.mj-grille.init-replie { grid-template-columns: minmax(340px, 1.6fr) 38px minmax(280px, 1fr); }
+.mj-grille.init-replie > #mj-combat { padding: 0; overflow: hidden; }
+#mj-combat { position: relative; }
+.mj-init-replier { position: absolute; top: 6px; right: 6px; z-index: 3; width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid var(--bord, #3a3550); background: rgba(20,18,32,.9); color: #f3dc98; cursor: pointer; font-size: 15px; line-height: 1; }
+.mj-init-bande { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-radius: inherit; background: transparent; color: #f3dc98; cursor: pointer; font: 600 14px var(--body); }
+.mj-init-bande:hover { background: rgba(243,220,152,.08); }
+.mj-init-bande .vertical { writing-mode: vertical-rl; letter-spacing: .05em; }
 .mj-col { overflow: auto; background: rgba(255,255,255,.025); border: 1px solid var(--trait); border-radius: 12px; padding: 12px 14px 40px; min-height: 0; }
 .mj-col h2 { font: 19px/1.2 var(--display); margin: 0; }
 .mj-tete { position: sticky; top: -12px; z-index: 2; background: var(--fond, #10121f); margin: -12px -14px 8px; padding: 10px 14px; border-bottom: 1px solid var(--trait); gap: 6px; }
@@ -4199,10 +4206,24 @@ function ecranMJ(c) {
     [["scene", "image", "Scène"], ["combat", "epee", enCombat ? "Combat · R" + (T.round || 1) : "Combat"], ["outils", "antenne", "Joueurs et outils"]].forEach(([id, ic, lab]) => { const b = bouton(nav, "", () => { MJ_ONGLET = id; afficher(); window.scrollTo(0, 0); }, "tel-onglet"); el("span", { class: "ico ico-" + ic, "aria-hidden": "true" }, b); el("small", { text: lab }, b); if (id === MJ_ONGLET) b.setAttribute("aria-current", "page"); });
     return;
   }
-  const g = el("div", { class: "mj-grille" }, c);
+  // La colonne du centre (initiative) peut se replier en une mince bande : le combat se mène aussi depuis le plateau en grand.
+  const replie = lire("lorecraft-mj-init-replie", false);
+  const g = el("div", { class: "mj-grille" + (replie ? " init-replie" : "") }, c);
   const col = (id, lab) => el("section", { class: "mj-col", id: "mj-" + id, "aria-label": lab }, g);
   const A = col("scene", "Scène"), B = col("combat", "Combat"), C = col("outils", "Télé et outils");
-  mjScene(A); mjCombat(B); mjOutils(C);
+  const basculer = () => { ecrire("lorecraft-mj-init-replie", !replie); afficher(); };
+  mjScene(A);
+  if (replie) {
+    const b = el("button", { class: "mj-init-bande", type: "button", title: "Afficher la colonne de l'initiative" }, B);
+    b.onclick = basculer;
+    el("span", { text: "▸" }, b);
+    el("span", { class: "vertical", text: (T.combattants || []).length && T.actif ? "Initiative · Round " + (T.round || 1) : "Initiative" }, b);
+  } else {
+    const r = el("button", { class: "mj-init-replier", type: "button", text: "◂", title: "Cacher la colonne de l'initiative", "aria-label": "Cacher la colonne de l'initiative" }, B);
+    r.onclick = basculer;
+    mjCombat(B);
+  }
+  mjOutils(C);
   ["scene", "combat", "outils"].forEach(k => { const x = document.getElementById("mj-" + k); if (!x) return; x.scrollTop = DEFIL_MJ[k] || 0; x.addEventListener("scroll", () => { DEFIL_MJ[k] = x.scrollTop; }, { passive: true }); });
 }
 function basculerConnu(k) { const l = T.connus || []; ecrireT({ ...T, connus: l.includes(k) ? l.filter(x => x !== k) : [k, ...l], journal: l.includes(k) ? T.journal : noter("Découvert : " + nomConnu(k)) }); }
