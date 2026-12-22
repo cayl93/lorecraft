@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=34"></script>
+<script src="blobs/index.js?v=35"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -3921,7 +3921,7 @@ function jouerScene(id) {
   const montrerArrivee = !!(s && s.carte && s.carte.montrer && !enCombat);
   if (s && !enCombat && !montrerArrivee && (PL.visible || PL.trace)) ecrirePl({ ...PL, visible: false, trace: null });
   let csArrivee = null;
-  if (montrerArrivee) { const ajout = [...pjManquants(), ...pnjsDuDepart(s.carte)]; csArrivee = ajout.length ? trier([...(T.combattants || []), ...ajout]) : (T.combattants || []); ecrirePl(avecExploration(avecDepart({ ...PL, visible: true, trace: null }, csArrivee))); }
+  if (montrerArrivee) { const ajout = [...pjManquants(), ...pnjsDuDepart(s.carte)]; csArrivee = ajout.length ? trier([...(T.combattants || []), ...ajout]) : (T.combattants || []); ecrirePl(avecExploration(avecDepart({ ...PL, visible: true, trace: null, depart: s.carte.depart || PL.depart }, csArrivee))); }
   // Hors combat, la télé passe à l'image de la nouvelle scène.
   const tele = enCombat ? T.tele : (montrerArrivee || (s && s.image) ? "auto" : T.tele), affiche = !enCombat && s && s.image ? { titre: "", texte: "", image: s.image } : T.affiche;
   let mu = T.musique || null;
