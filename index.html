@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=50"></script>
+<script src="blobs/index.js?v=51"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -480,6 +480,7 @@ body.mode-tel #joueurs { padding: 0 0 76px; display: block; }
 .jeton.hors { opacity: .45; }
 .jeton.cache span { border-style: dashed; opacity: .7; }
 .jeton.petit { padding: 0; }
+.jeton.hors-vue { opacity: .45; filter: grayscale(.6); }
 .jeton.petit span { border-width: 1px; font-size: 8px; }
 .jeton span img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; pointer-events: none; }
 .jeton.avec-image span { padding: 0; overflow: hidden; border-width: 3px; border-color: #ff6f91; background: #0e1122; }
@@ -5415,11 +5416,13 @@ function plateauScene(parent, mj, cleVue) {
   if (mj && p.vision) (p.lumieres || []).forEach(L => { const c = centreCase(p, L.x, L.y), t = Math.max(14, pasCase(p) * 1.4); el("div", { class: "pl-lumiere", text: "💡", title: `Lumière (${L.r} cases)`, style: `left:${c.x - t / 2}px;top:${c.y - t / 2}px;width:${t}px;height:${t}px;font-size:${t * .7}px` }, calque); });
   const rev = new Set(p.reveles);
   jetonsPl(mj).forEach(j => {
-    if (!mj && p.vision) { const V = visionPl(p); if (j.camp !== "pj" && !(V && V.vis.has(j.x + ":" + j.y))) return; }
+    // Ombre et lumière : un PNJ ou un ennemi n'apparaît aux joueurs que dans ce que voient les personnages ; le MJ le voit en transparence.
+    let horsVue = false;
+    if (p.vision && j.camp !== "pj") { const V = visionPl(p); horsVue = !(V && V.vis.has(j.x + ":" + j.y)); if (horsVue && !mj) return; }
     else if (!mj && p.brouillard && !rev.has(j.x + ":" + j.y)) return;
     // Sur une carte à petites cases (le dédale : 13 px), le jeton garde au moins 22 px pour qu'on reconnaisse le portrait.
     const tj = Math.max(tailleJeton(p), 22), cj = centreCase(p, j.x, j.y);
-    const t = el("div", { class: `jeton camp-${j.camp || "libre"}${j.actif ? " actif" : ""}${j.hors ? " hors" : ""}${j.cache ? " cache" : ""}${choixPl === j.id ? " choisi" : ""}${tailleJeton(p) < 30 ? " petit" : ""}`, style: `left:${cj.x - tj / 2}px;top:${cj.y - tj / 2}px;width:${tj}px;height:${tj}px;${j.couleur ? "--jc:" + j.couleur : ""}`, title: j.nom, "data-id": j.id }, calque);
+    const t = el("div", { class: `jeton camp-${j.camp || "libre"}${j.actif ? " actif" : ""}${j.hors ? " hors" : ""}${j.cache ? " cache" : ""}${choixPl === j.id ? " choisi" : ""}${tailleJeton(p) < 30 ? " petit" : ""}${horsVue ? " hors-vue" : ""}`, style: `left:${cj.x - tj / 2}px;top:${cj.y - tj / 2}px;width:${tj}px;height:${tj}px;${j.couleur ? "--jc:" + j.couleur : ""}`, title: j.nom, "data-id": j.id }, calque);
     const sp = el("span", { text: j.img ? "" : initiales(j.nom) }, t);
     if (j.img) { t.classList.add("avec-image"); el("img", { src: urlImage(j.img), alt: "", draggable: "false" }, sp); }
     if (tailleJeton(p) >= 40) el("small", { text: j.nom }, t);
