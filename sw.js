@@ -1,5 +1,5 @@
 // Service worker de Lorecraft : l'app s'ouvre même hors ligne (les données restent en ligne).
-const CACHE = "lorecraft-v42";
+const CACHE = "lorecraft-v43";
 const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "lorecraft-ergo.js", "lorecraft-ergo.css", "lorecraft-srd.js", "lorecraft-perso-donnees.js", "lorecraft-perso.js", "lorecraft-seance.js", "lorecraft-salle.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon.svg", "apple-touch-icon.png", "lorecraft-logo.js", "lorecraft-menu.js", "lorecraft-ui.js", "lorecraft-ux.js", "lorecraft-ux.css"];
 
 self.addEventListener("install", e => {
@@ -13,6 +13,8 @@ self.addEventListener("fetch", e => {
   const u = new URL(r.url);
   // Données et connexion Supabase : toujours en direct.
   if (u.hostname.endsWith("supabase.co") && !u.pathname.startsWith("/storage/v1/object/public/")) return;
+  // YouTube (musique de la télé) : toujours en direct.
+  if (/(^|\.)(youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com)$/.test(u.hostname)) return;
   const images = u.pathname.startsWith("/storage/v1/object/public/") || (u.pathname.includes("/blobs/") && !u.pathname.endsWith(".js"));
   const externe = u.origin !== location.origin;
   if (images || externe) {

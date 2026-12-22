@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=42"></script>
+<script src="blobs/index.js?v=43"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -4484,6 +4484,15 @@ async function ajouterMusique(fichier) {
     await sauver(() => db.doc(CH(`jdr/${hid}/elements/${id}`)).set(d), "Musique ajoutée"); EL[id] = { id, ...d }; afficher();
   } catch (e) { etat("Envoi impossible : le fichier est peut-être trop lourd. Essaie un extrait plus court (10 à 20 minutes, qui tournera en boucle).", true); }
 }
+// Une musique peut aussi être un lien YouTube : elle joue alors dans un lecteur YouTube caché de l'écran des joueurs.
+function idYouTube(u) { const m = String(u || "").trim().match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/) || String(u || "").trim().match(/^([\w-]{11})$/); return m ? m[1] : ""; }
+async function ajouterMusiqueYouTube(lien, titre) {
+  const yt = idYouTube(lien); if (!yt) { etat("Lien YouTube non reconnu.", true); return; }
+  let t = (titre || "").trim();
+  if (!t) { try { const o = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + yt)).then(r => r.json()); t = o.title || ""; } catch (e) {} }
+  const id = nouvelId("musique"), d = { type: "musique", titre: t || "Musique YouTube", youtube: yt };
+  await sauver(() => db.doc(CH(`jdr/${hid}/elements/${id}`)).set(d), "Musique ajoutée"); EL[id] = { id, ...d }; afficher();
+}
 function blocMusique(am) {
   const mus = elementsDe("musique"), m = T.musique, cur = m && EL[m.id];
   el("h3", { text: "🎵 Musique sur l'écran des joueurs", style: "margin:0 0 6px" }, am);
@@ -4499,11 +4508,15 @@ function blocMusique(am) {
   if (mus.length) {
     const sm = el("select", { class: "mini ecriture", "aria-label": "Choisir une musique" }, am);
     el("option", { value: "", text: "Changer de musique…" }, sm);
-    mus.forEach(x => { const o = el("option", { value: x.id, text: "🎵 " + x.titre }, sm); if (m && x.id === m.id) o.selected = true; });
+    mus.forEach(x => { const o = el("option", { value: x.id, text: (x.youtube ? "▶️ " : "🎵 ") + x.titre }, sm); if (m && x.id === m.id) o.selected = true; });
     sm.onchange = () => { if (sm.value) ecrireT({ ...T, musique: { id: sm.value, joue: true, vol: (m && m.vol) ?? .6 } }); };
   }
   const up = el("label", { class: "btn mini ecriture", style: "display:inline-flex;margin-top:6px;cursor:pointer" }, am); up.appendChild(document.createTextNode("+ Ajouter une musique (fichier audio)"));
   const fi = el("input", { type: "file", accept: "audio/*", hidden: true }, up); fi.onchange = () => ajouterMusique(fi.files && fi.files[0]);
+  const fy = el("form", { class: "barre ecriture", style: "margin-top:6px" }, am);
+  const ly = el("input", { type: "url", class: "mini", placeholder: "Lien YouTube (musique ou ambiance)", "aria-label": "Lien YouTube", style: "flex:1;min-width:160px" }, fy);
+  el("button", { class: "btn mini", text: "+ Ajouter" }, fy);
+  fy.onsubmit = e => { e.preventDefault(); if (ly.value.trim()) ajouterMusiqueYouTube(ly.value); };
   el("p", { class: "aide", text: "La musique joue dans l'onglet de l'écran des joueurs : c'est donc elle qu'entend la télé quand tu castes cet onglet. Lie une musique à une scène (Préparer → Scènes → Modifier) pour qu'elle démarre toute seule." }, am);
 }
 function blocAmbiance(am) {
@@ -4679,9 +4692,34 @@ const SANTE = pc => pc >= 100 ? ["Indemne", "#9ccc65"] : pc > 50 ? ["Blessé", "
 
 // ---------- vue joueurs ----------
 let AUDIO_TV = null, SON_BLOQUE = false;
+let YT_TV = null, YT_PRET = false, YT_ID = "", YT_VERIF = 0;
+function lecteurYouTube(cb) {
+  if (YT_TV) { if (YT_PRET) cb(); return; }
+  const hote = el("div", { id: "yt-tele", style: "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0;pointer-events:none;overflow:hidden" }, document.body);
+  el("div", { id: "yt-tele-lecteur" }, hote);
+  const creer = () => { YT_TV = new YT.Player("yt-tele-lecteur", { width: 2, height: 2, playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0 }, events: {
+    onReady: () => { YT_PRET = true; YT_ID = ""; musiqueTele(); },
+    onStateChange: e => { if (e.data === 0) { try { YT_TV.seekTo(0); YT_TV.playVideo(); } catch (x) {} } if (e.data === 1 && SON_BLOQUE) { SON_BLOQUE = false; vueJoueurs(); } } } }); };
+  if (window.YT && YT.Player) creer();
+  else { const av = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { if (av) av(); creer(); }; el("script", { src: "https://www.youtube.com/iframe_api" }, document.head); }
+}
 function musiqueTele() {
   const m = T.musique, cur = m && EL[m.id];
   if (!AUDIO_TV) { AUDIO_TV = new Audio(); AUDIO_TV.loop = true; }
+  if (cur && cur.youtube) {
+    try { AUDIO_TV.pause(); } catch (e) {}
+    if (!m.joue) { if (YT_PRET) try { YT_TV.pauseVideo(); } catch (e) {} SON_BLOQUE = false; return; }
+    lecteurYouTube(() => {
+      try {
+        YT_TV.setVolume(Math.round(Math.max(0, Math.min(1, m.vol ?? .6)) * 100));
+        if (YT_ID !== cur.youtube) { YT_ID = cur.youtube; YT_TV.loadVideoById(cur.youtube); }
+        else if (YT_TV.getPlayerState() !== 1) YT_TV.playVideo();
+        clearTimeout(YT_VERIF); YT_VERIF = setTimeout(() => { try { const st = YT_TV.getPlayerState(); if (st !== 1 && st !== 3 && T.musique && T.musique.joue && !SON_BLOQUE) { SON_BLOQUE = true; vueJoueurs(); } } catch (e) {} }, 2500);
+      } catch (e) {}
+    });
+    return;
+  }
+  if (YT_PRET) try { YT_TV.pauseVideo(); } catch (e) {}
   if (!cur || !m.joue) { try { AUDIO_TV.pause(); } catch (e) {} SON_BLOQUE = false; return; }
   const src = urlImage(cur.audio); if (!AUDIO_TV.src.endsWith(src)) AUDIO_TV.src = src;
   AUDIO_TV.volume = Math.max(0, Math.min(1, m.vol ?? .6));
@@ -4690,7 +4728,7 @@ function musiqueTele() {
 function vueTele(r) {
   if (!r.dataset.apercu) {
     musiqueTele();
-    if (SON_BLOQUE) { const b = el("button", { class: "tele-son", type: "button", text: "🔊 Clique ici pour activer le son" }, r); b.onclick = () => { SON_BLOQUE = false; AUDIO_TV.play().catch(() => {}); vueJoueurs(); }; }
+    if (SON_BLOQUE) { const b = el("button", { class: "tele-son", type: "button", text: "🔊 Clique ici pour activer le son" }, r); b.onclick = () => { SON_BLOQUE = false; const cm = T.musique && EL[T.musique.id]; if (cm && cm.youtube) { try { YT_TV.playVideo(); } catch (e) {} } else AUDIO_TV.play().catch(() => {}); vueJoueurs(); }; }
   }
   const h = hist(), k = camp();
   const ctl = el("div", { class: "tele-ctl" }, r);
