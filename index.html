@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=36"></script>
+<script src="blobs/index.js?v=37"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -3897,10 +3897,10 @@ function finCombat() {
   ecrireT({ ...T, combattants: cs.filter(k => k.camp !== "ennemi" && k.camp !== "repaire").map(k => ({ ...k, init: null })), round: 1, actif: null, tele: teleAuto(T.tele), journal: noter(`Fin du combat (${T.round || 1} rounds)`) });
 }
 // Placement de départ d'une carte : depart = { ref: [{ x, y }, …] } (une position par exemplaire).
-function avecDepart(pl, cs) {
+function avecDepart(pl, cs, forcer) {
   const dep = pl.depart || {}; if (!Object.keys(dep).length) return pl;
   const jetons = { ...pl.jetons }, vus = {}; let change = false;
-  (cs || []).forEach(k => { const l = dep[k.ref]; const n = vus[k.ref] = (vus[k.ref] || 0) + 1; if (!l || jetons[k.id]) return; const pos = l[(n - 1) % l.length]; if (pos) { jetons[k.id] = { x: pos.x, y: pos.y }; change = true; } });
+  (cs || []).forEach(k => { const l = dep[k.ref]; const n = vus[k.ref] = (vus[k.ref] || 0) + 1; if (!l || (jetons[k.id] && !forcer)) return; const pos = l[(n - 1) % l.length]; if (pos) { jetons[k.id] = { x: pos.x, y: pos.y }; change = true; } });
   return change ? { ...pl, jetons } : pl;
 }
 // Les PNJ du placement de départ qui ne sont pas encore à la table y entrent (camp : alliés).
@@ -3921,7 +3921,7 @@ function jouerScene(id) {
   const montrerArrivee = !!(s && s.carte && s.carte.montrer && !enCombat);
   if (s && !enCombat && !montrerArrivee && (PL.visible || PL.trace)) ecrirePl({ ...PL, visible: false, trace: null });
   let csArrivee = null;
-  if (montrerArrivee) { const ajout = [...pjManquants(), ...pnjsDuDepart(s.carte)]; csArrivee = ajout.length ? trier([...(T.combattants || []), ...ajout]) : (T.combattants || []); ecrirePl(avecExploration(avecDepart({ ...PL, visible: true, trace: null, depart: s.carte.depart || PL.depart }, csArrivee))); }
+  if (montrerArrivee) { const ajout = [...pjManquants(), ...pnjsDuDepart(s.carte)]; csArrivee = ajout.length ? trier([...(T.combattants || []), ...ajout]) : (T.combattants || []); ecrirePl(avecExploration(avecDepart({ ...PL, visible: true, trace: null, depart: s.carte.depart || PL.depart }, csArrivee, true))); }
   // Hors combat, la télé passe à l'image de la nouvelle scène.
   const tele = enCombat ? T.tele : (montrerArrivee || (s && s.image) ? "auto" : T.tele), affiche = !enCombat && s && s.image ? { titre: "", texte: "", image: s.image } : T.affiche;
   let mu = T.musique || null;
