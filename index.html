@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=38"></script>
+<script src="blobs/index.js?v=39"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -644,7 +644,7 @@ body.mode-tele header, body.mode-tele .barre-app { display: none !important; }
 .tele-init { position: fixed; left: 0; right: 0; bottom: 0; height: 52px; padding: 0 12px; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; z-index: 5; overflow: hidden; background: #05060f; }
 .tele-plateau.avec-init { bottom: 52px; }
 .tele-init > span { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(10,8,16,.85); color: #eee; padding: 4px 12px; border-radius: 14px; font-size: 18px; border: 1px solid rgba(255,255,255,.15); }
-.tele-init.serre > span { font-size: 14px; padding: 3px 8px; }
+.tele-init.serre > span { font-size: 15px; padding: 3px 8px; flex-shrink: 0; }
 .tele-init > span.actif { border-color: #ffd56a; color: #ffd56a; box-shadow: 0 0 12px rgba(255,213,106,.6); }
 .jdr-page.ecran-mj { padding: 10px 12px 0; overflow: hidden; display: flex; }
 .jdr-page.ecran-mj > * { max-width: none; }
@@ -3893,6 +3893,8 @@ function carteDuCombat(renc) {
   return !!PL.visible;
 }
 const teleAuto = tv => (tv === "salle" || tv === "noir") ? tv : "auto";
+// Bande des noms serrée : « Cultiste du Marteau du crépuscule 3 » → « Cultiste 3 », « Abroxus Brassheart » → « Abroxus ».
+function nomCourtTele(n) { n = String(n || ""); const m = n.match(/^(\S+).*?\s(\d+)$/); return m ? m[1] + " " + m[2] : n.split(/\s+/)[0]; }
 function finCombat() {
   const cs = T.combattants || [];
   if (PL.visible || PL.trace) ecrirePl({ ...PL, visible: false, trace: null });
@@ -4697,7 +4699,7 @@ function vueTele(r) {
     // en ombre et lumière, seuls les combattants que les PJ voient y figurent.
     const V = PL.vision ? visionPl(PL) : null;
     const cs = (T.combattants || []).filter(c => !c.cache && (!V || c.camp === "pj" || (PL.jetons[c.id] && V.vis.has(PL.jetons[c.id].x + ":" + PL.jetons[c.id].y))));
-    if (cs.length) { box.classList.add("avec-init"); const ini = el("div", { class: "tele-init" + (cs.length > 7 ? " serre" : "") }, r); cs.forEach(c => { const x = el("span", { class: `camp-${c.camp}${c.id === T.actif ? " actif" : ""}` }, ini); avatar(x, c, "av-tele"); x.appendChild(document.createTextNode(c.nom)); }); }
+    if (cs.length) { box.classList.add("avec-init"); const ini = el("div", { class: "tele-init" + (cs.length > 7 ? " serre" : "") }, r); cs.forEach(c => { const x = el("span", { class: `camp-${c.camp}${c.id === T.actif ? " actif" : ""}` }, ini); avatar(x, c, "av-tele"); x.appendChild(document.createTextNode(cs.length > 7 ? nomCourtTele(c.nom) : c.nom)); }); }
     return;
   }
   const sc = EL[T.scene];
