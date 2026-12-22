@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=45"></script>
+<script src="blobs/index.js?v=46"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -659,6 +659,7 @@ nav.tel-nav { margin: 0; border-radius: 0; border: 0; border-top: 1px solid var(
 #mj-combat { position: relative; }
 .mj-init-replier { position: absolute; top: 50%; left: 0; transform: translateY(-50%); z-index: 3; width: 14px; height: 56px; padding: 0; border-radius: 0 8px 8px 0; border-left: 0 !important; opacity: .75; border: 1px solid var(--bord, #3a3550); background: rgba(20,18,32,.9); color: #f3dc98; cursor: pointer; font-size: 11px; line-height: 1; }
 .mj-init-replier:hover { opacity: 1; width: 18px; }
+.pl-appels { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .mj-init-bande { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-radius: inherit; background: transparent; color: #f3dc98; cursor: pointer; font: 600 14px var(--body); }
 .mj-init-bande:hover { background: rgba(243,220,152,.08); }
 .mj-init-bande .vertical { writing-mode: vertical-rl; letter-spacing: .05em; }
@@ -3952,8 +3953,8 @@ function jouerScene(id) {
   else if (s && s.musique && EL[s.musique]) mu = { id: s.musique, joue: true, vol: (T.musique && T.musique.vol) ?? .6 };
   ecrireT({ ...T, ...(csArrivee ? { combattants: csArrivee } : {}), scene: id || "", musique: mu, tele: tele === "auto" ? teleAuto(T.tele) : tele, affiche, journal: s ? noter("Scène : " + s.titre) : T.journal });
 }
-const CHAMPS_CARTE = ["image", "w", "h", "case", "caseH", "ox", "oy", "cols", "rows", "hex", "hexPlat", "hexInv", "brouillard", "sansGrille", "vision", "sol", "lumieres", "depart", "montrer", "arrivee"];
-const carteDe = p => Object.fromEntries(CHAMPS_CARTE.map(k => [k, p[k] ?? (["hex", "hexPlat", "brouillard", "sansGrille", "vision", "montrer"].includes(k) ? false : k === "lumieres" ? [] : k === "depart" ? {} : k === "arrivee" ? [] : "")]));
+const CHAMPS_CARTE = ["image", "w", "h", "case", "caseH", "ox", "oy", "cols", "rows", "hex", "hexPlat", "hexInv", "brouillard", "sansGrille", "vision", "sol", "lumieres", "depart", "montrer", "arrivee", "appels"];
+const carteDe = p => Object.fromEntries(CHAMPS_CARTE.map(k => [k, p[k] ?? (["hex", "hexPlat", "brouillard", "sansGrille", "vision", "montrer"].includes(k) ? false : k === "lumieres" ? [] : k === "depart" ? {} : (k === "arrivee" || k === "appels") ? [] : "")]));
 const memeCarte = (a, b) => !!a && !!b && ["image", "case", "caseH", "ox", "oy", "hex", "hexPlat", "hexInv", "cols", "rows"].every(k => (a[k] ?? "") === (b[k] ?? ""));
 function chargerCarte(ca, montrer) {
   if (!cid || !ca) return;
@@ -5362,6 +5363,23 @@ function plateauScene(parent, mj, cleVue) {
   const gt = document.createElementNS(NSV, "svg"); gt.setAttribute("class", "pl-trace"); gt.setAttribute("viewBox", `0 0 ${d.w} ${d.h}`); gt.setAttribute("width", d.w); gt.setAttribute("height", d.h); monde.appendChild(gt);
   const rectP = el("div", { class: "pl-rect", hidden: true }, monde);
   dessinerTrace(gt, p, p.trace);
+  // Appels à l'aide : des ondes sonores partent des PNJ alliés qui appellent (p.appels = refs), visibles même dans le noir.
+  // Côté joueurs, elles s'arrêtent dès qu'un personnage voit le PNJ.
+  if ((p.appels || []).length) {
+    const sv = document.createElementNS(NSV, "svg"); sv.setAttribute("class", "pl-appels"); sv.setAttribute("viewBox", `0 0 ${d.w} ${d.h}`); sv.setAttribute("width", d.w); sv.setAttribute("height", d.h); monde.appendChild(sv);
+    const V = p.vision ? visionPl(p) : null, cs = T.combattants || [], pas = pasCase(p);
+    const pjs = cs.filter(k => k.camp === "pj" && p.jetons[k.id]).map(k => centreCase(p, p.jetons[k.id].x, p.jetons[k.id].y));
+    cs.filter(k => (p.appels || []).includes(k.ref) && p.jetons[k.id]).forEach(k => {
+      const j = p.jetons[k.id]; if (!mj && V && V.vis.has(j.x + ":" + j.y)) return;
+      const c = centreCase(p, j.x, j.y), dmin = pjs.length ? Math.min(...pjs.map(q => Math.hypot(q.x - c.x, q.y - c.y))) : 10 * pas;
+      const R = Math.max(8 * pas, dmin + 5 * pas), duree = Math.min(6, Math.max(2.5, R / (pas * 9)));
+      for (let i = 0; i < 3; i++) {
+        const ci = document.createElementNS(NSV, "circle"); ci.setAttribute("cx", c.x); ci.setAttribute("cy", c.y); ci.setAttribute("r", pas); ci.setAttribute("fill", "none"); ci.setAttribute("stroke", "rgba(180,215,255,.9)"); ci.setAttribute("stroke-width", Math.max(2, pas * .35)); ci.setAttribute("opacity", "0");
+        [["r", pas, R], ["opacity", .85, 0]].forEach(([a, de, vers]) => { const an = document.createElementNS(NSV, "animate"); an.setAttribute("attributeName", a); an.setAttribute("from", de); an.setAttribute("to", vers); an.setAttribute("dur", duree + "s"); an.setAttribute("begin", (i * duree / 3) + "s"); an.setAttribute("repeatCount", "indefinite"); ci.appendChild(an); });
+        sv.appendChild(ci);
+      }
+    });
+  }
   const calque = el("div", { class: "pl-jetons" }, monde);
   if (mj && p.vision) (p.lumieres || []).forEach(L => { const c = centreCase(p, L.x, L.y), t = Math.max(14, pasCase(p) * 1.4); el("div", { class: "pl-lumiere", text: "💡", title: `Lumière (${L.r} cases)`, style: `left:${c.x - t / 2}px;top:${c.y - t / 2}px;width:${t}px;height:${t}px;font-size:${t * .7}px` }, calque); });
   const rev = new Set(p.reveles);
@@ -5537,6 +5555,14 @@ function plateau(c0) {
   optionsOutil(outils);
   const vb = bouton(outils, PL.vision ? "🌑 Ombre et lumière : activée" : "🌑 Ombre et lumière", () => { ecrirePl(avecExploration({ ...PL, vision: !PL.vision })); afficher(); }, "puce"); vb.setAttribute("aria-pressed", String(!!PL.vision)); vb.title = "La carte se dévoile toute seule selon ce que voient les personnages (vision dans le noir, lumières, murs)";
   if (PL.vision) bouton(outils, "Oublier l'exploration", () => { ecrirePl(avecExploration({ ...PL, reveles: [] })); afficher(); }, "btn mini");
+  {
+    // Les PNJ alliés sur la carte (hors du groupe de départ) peuvent appeler à l'aide : des ondes guident les joueurs vers eux.
+    const allies = (T.combattants || []).filter(k => k.camp === "allie" && PL.jetons[k.id]);
+    if (allies.length) {
+      const za = el("div", { class: "barre ecriture pl-visions" }, c); el("span", { class: "aide", text: "🔊 Appels à l'aide (ondes vers eux) :" }, za);
+      allies.forEach(k => { const on = (PL.appels || []).includes(k.ref); const b = bouton(za, (on ? "🔊 " : "🔈 ") + nomCourtTele(k.nom), () => { ecrirePl({ ...PL, appels: on ? (PL.appels || []).filter(r => r !== k.ref) : [...(PL.appels || []), k.ref] }); afficher(); }, "puce"); b.setAttribute("aria-pressed", String(on)); b.title = on ? "Arrêter l'appel de " + k.nom : "Faire appeler " + k.nom + " : les joueurs entendent d'où vient sa voix"; });
+    }
+  }
   const br = PL.vision ? null : bouton(outils, PL.brouillard ? "Brouillard : activé" : "Brouillard : désactivé", () => ecrirePl({ ...PL, brouillard: !PL.brouillard }), "puce"); if (br) br.setAttribute("aria-pressed", String(!!PL.brouillard));
   if (PL.vision) {
     const vz = el("div", { class: "barre ecriture pl-visions" }, c); el("span", { class: "aide", text: "Vision dans le noir (pieds) :" }, vz);
