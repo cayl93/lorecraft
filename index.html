@@ -4086,7 +4086,7 @@ let FICHE_MJ = null, DEFIL_MJ = {}, ECRAN_CLASSIQUE = false; // une seule dispos
 function tableInit(c, ecran) {
   const cs = T.combattants || [];
   const t = el("div", { class: "barre", style: ecran ? "margin-top:0" : "margin-top:28px" }, c);
-  el("h2", { text: cs.length ? `Initiative · round ${T.round || 1}` : "Initiative", style: "margin:0 auto 0 0" }, t);
+  el("h2", { text: cs.length && T.actif ? `Initiative · round ${T.round || 1}` : "Initiative", style: "margin:0 auto 0 0" }, t);
   const un = bouton(t, "↶", () => annulerT(), "btn ecriture"); un.setAttribute("aria-label", "Annuler la dernière action"); un.title = "Annuler la dernière action (Ctrl+Z)"; un.disabled = !HIST_T.length;
   if (cs.length) { bouton(t, "◀", () => tour(-1), "btn ecriture").setAttribute("aria-label", "Tour précédent"); bouton(t, "Tour suivant ▶", () => tour(1), "btn or ecriture"); }
   const liste = el("div", { class: "fiches" }, c);
