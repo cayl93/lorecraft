@@ -333,9 +333,11 @@ li.resolu { opacity: .6; }
 .pl-dessins { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 2; }
 .pl-dessins path { fill: none; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
 .pl-scene.mode-dessin { cursor: crosshair; }
-.pl-grand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; }
-.pl-grand .pl-scene { height: min(78vh, 900px); }
-.pl-suivi { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 10px; background: rgba(10, 13, 28, .6); }
+.pl-grand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 14px; align-items: start; }
+.jdr-page > .pl-grand, .jdr-page > .pl-zone { max-width: none; }
+.pl-scene.pl-page { height: calc(100vh - 170px); min-height: 380px; margin-top: 4px; }
+.pl-zone { margin-bottom: 10px; }
+.pl-suivi { position: sticky; top: 0; max-height: calc(100vh - 120px); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 10px; background: rgba(10, 13, 28, .6); }
 .pl-suivi .mj-portrait { max-width: 64px; }
 @media (max-width: 900px) { .pl-grand { grid-template-columns: 1fr; } .pl-suivi { position: static; max-height: none; } }
 .pastille-couleur { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); cursor: pointer; padding: 0; }
@@ -5292,6 +5294,7 @@ function plateau(c0) {
   if (suivi) { const g = el("div", { class: "pl-grand" }, c0); c = el("div", { class: "pl-gauche" }, g); aside = el("aside", { class: "pl-suivi", "aria-label": "Suivi du combat" }, g); }
   const tete = el("div", { class: "barre" }, c); el("h1", { text: "Plateau de combat", style: "margin:0 auto 0 0" }, tete);
   if (enCombat) { const bs = bouton(tete, SUIVI_PL ? "⚔ Masquer le suivi" : "⚔ Suivre le combat", () => { SUIVI_PL = !SUIVI_PL; ecrire("lorecraft-suivi-plateau", SUIVI_PL); afficher(); }, "btn mini" + (SUIVI_PL ? " or" : "")); bs.setAttribute("aria-pressed", String(!!SUIVI_PL)); }
+  const zoneCarte = el("div", { class: "pl-zone" }, c); // la carte en premier, les outils dessous
   const vis = bouton(tete, PL.visible ? "📡 Montré aux joueurs" : "📡 Montrer aux joueurs", () => ecrirePl({ ...PL, visible: !PL.visible }), "btn ecriture" + (PL.visible ? " or" : "")); vis.setAttribute("aria-pressed", String(!!PL.visible));
   blocCarteScene(c);
   const outils = el("div", { class: "barre ecriture" }, c);
@@ -5323,7 +5326,7 @@ function plateau(c0) {
     if (lib || PL.jetons[choixPl]) bouton(r, "Retirer du plateau", () => { const id = choixPl; choixPl = null; if (lib) ecrirePl({ ...PL, libres: PL.libres.filter(l => l.id !== id) }); else { const j = { ...PL.jetons }; delete j[id]; ecrirePl({ ...PL, jetons: j }); } afficher(); }, "btn mini danger");
     bouton(r, "Annuler", () => { choixPl = null; afficher(); }, "btn mini");
   }
-  plateauScene(c, true);
+  plateauScene(zoneCarte, true).classList.add("pl-page");
   if (aside) mjCombat(aside);
   el("p", { class: "aide", text: "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; molette ou pincement pour zoomer. Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈)." }, c);
 }
