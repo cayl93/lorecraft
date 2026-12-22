@@ -3876,7 +3876,9 @@ function combattantDe(p, i) {
 function combattantPJ(p) { return { id: nouvelId("c"), nom: p.nom, ref: p.id, camp: "pj", init: null, bonus: +p.init || 0, pv: +p.pvMax || 0, pvMax: +p.pvMax || 0, ca: +p.ca || null, etats: [] }; }
 function pjManquants() { return Object.values(PJ).filter(p => !(T.combattants || []).some(k => k.ref === p.id)).map(combattantPJ); }
 // La carte de la scène en cours (si elle en a une) : chargée et montrée pour le combat.
-function carteDuCombat() {
+function carteDuCombat(renc) {
+  // Une rencontre peut avoir sa propre carte (ex. une salle traversée pendant une poursuite).
+  if (renc && renc.carte) { chargerCarte(renc.carte, true); return true; }
   const scn = EL[T.scene];
   if (scn && scn.carte) { chargerCarte(scn.carte, true); return true; }
   if (scn && !scn.carte && (PL.image || PL.hex)) etat("Cette scène n'a pas de carte de combat liée : la télé garde l'image de la scène.");
@@ -3894,7 +3896,7 @@ function lancer(r) {
   (r.creatures || []).forEach(x => { const p = EL[x.pnj]; if (!p) return; const n = Math.max(1, +x.nb || 1); for (let i = 1; i <= n; i++) nv.push(combattantDe(p, n > 1 ? i : 0)); });
   const gardes = (T.combattants || []).filter(k => k.camp !== "ennemi");
   const cs = trier([...gardes, ...pjManquants(), ...nv]);
-  carteDuCombat();
+  carteDuCombat(r);
   ecrireT({ ...T, combattants: cs, round: 1, actif: cs[0] ? cs[0].id : null, tele: teleAuto(T.tele), journal: noter("Combat : " + r.titre) });
 }
 function jouerScene(id) {
@@ -4219,7 +4221,15 @@ function mjScene(c) {
     bouton(b, "📡 Image à la télé", () => teleMontrer({ titre: "", texte: "", image: sc.image }), "btn mini or");
     if (sc.lire) bouton(b, "📡 Image + texte", () => teleMontrer({ titre: "", texte: sc.lire, image: sc.image }), "btn mini");
   } else if (sc.lire) { const b = el("div", { class: "barre ecriture" }, c); bouton(b, "📡 Texte à la télé", () => teleMontrer({ titre: "", texte: sc.lire }), "btn mini or"); }
-  if (sc.rencontre && EL[sc.rencontre]) { const r = EL[sc.rencontre]; const p = el("p", {}, c); bouton(p, "⚔ Lancer « " + r.titre + " »", () => lancer(r), "btn or ecriture"); }
+  {
+    // La rencontre de la scène, puis celles que ses notes citent (« ⚔ « Titre » »), ex. l'autel pendant la poursuite.
+    const autres = elementsDe("rencontre").filter(r => r.id !== sc.rencontre && r.titre && (sc.points || "").includes("« " + r.titre + " »"));
+    if ((sc.rencontre && EL[sc.rencontre]) || autres.length) {
+      const p = el("p", { class: "barre", style: "gap:6px;flex-wrap:wrap" }, c);
+      if (sc.rencontre && EL[sc.rencontre]) { const r = EL[sc.rencontre]; bouton(p, "⚔ Lancer « " + r.titre + " »", () => lancer(r), "btn or ecriture"); }
+      autres.forEach(r => bouton(p, "⚔ Lancer « " + r.titre + " »", () => lancer(r), "btn ecriture"));
+    }
+  }
   pnjsPresents(c, sc, true);
   if (sc.points) el("div", { class: "mj-puces", html: puces(sc.points) }, c);
   else el("p", { class: "aide", text: "Pas encore de notes en puces : modifie la scène pour en ajouter." }, c);
@@ -5307,7 +5317,7 @@ function optionsOutil(outils) {
   if (PL.trace) bouton(outils, "Effacer la mesure", () => ecrirePl({ ...PL, trace: null }), "btn mini");
 }
 function blocCarteScene(c) {
-  const sc = EL[T.scene], scs = elementsDe("scene").filter(x => x.carte);
+  const sc = EL[T.scene], scs = [...elementsDe("scene"), ...elementsDe("rencontre")].filter(x => x.carte);
   const b = el("div", { class: "barre ecriture pl-lien" }, c);
   if (sc) {
     if (memeCarte(sc.carte, PL)) { el("span", { class: "aide", text: "✓ Carte de la scène « " + sc.titre + " »" }, b); bouton(b, "Mettre à jour", () => lierCarte(sc.id), "btn mini"); bouton(b, "Délier", () => majEl(sc.id, { carte: null }), "btn mini"); }
@@ -5316,7 +5326,7 @@ function blocCarteScene(c) {
   if (scs.length) {
     const sel = el("select", { class: "mini", "aria-label": "Préparer la carte d'une scène" }, b);
     el("option", { value: "", text: "Charger la carte de…" }, sel);
-    scs.forEach(x => el("option", { value: x.id, text: `${x.ordre ?? "·"}. ${x.titre}` }, sel));
+    scs.forEach(x => el("option", { value: x.id, text: x.type === "rencontre" ? `⚔ ${x.titre}` : `${x.ordre ?? "·"}. ${x.titre}` }, sel));
     sel.onchange = () => { const x = EL[sel.value]; if (x) { chargerCarte(x.carte); afficher(); } };
   }
 }
