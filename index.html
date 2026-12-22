@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=43"></script>
+<script src="blobs/index.js?v=44"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -3520,12 +3520,14 @@ function champ(f, cle, lab, kind, opt, val) {
       const s = el("select", { "aria-label": "Créature" }, r);
       pnjs.forEach(p => { const o = el("option", { value: p.id, text: `${p.nom} (FP ${p.fp || "?"})` }, s); if (p.id === x.pnj) o.selected = true; });
       const n = el("input", { type: "number", min: 1, max: 50, value: x.nb || 1, "aria-label": "Nombre" }, r);
-      const ent = { s, n }; rows.push(ent);
+      const lc = el("label", { class: "mini", title: "Entrent cachés au combat (👁 pour les révéler)", style: "display:inline-flex;gap:4px;align-items:center;white-space:nowrap" }, r);
+      const c = el("input", { type: "checkbox", "aria-label": "Cachés au départ" }, lc); c.checked = !!x.cache; lc.appendChild(document.createTextNode("cachés"));
+      const ent = { s, n, c }; rows.push(ent);
       bouton(r, "×", () => { r.remove(); rows.splice(rows.indexOf(ent), 1); }, "btn mini").setAttribute("aria-label", "Retirer");
     };
     if (!pnjs.length) el("span", { class: "aide", text: "Crée d'abord des PNJ ou monstres dans l'onglet « PNJ et monstres »." }, l);
     else { (val || []).forEach(ajouter); if (!(val || []).length) ajouter(); bouton(l, "+ Créature", () => ajouter(), "btn mini").style.justifySelf = "start"; }
-    return () => rows.filter(r => r.s.value).map(r => ({ pnj: r.s.value, nb: Math.max(1, +r.n.value || 1) }));
+    return () => rows.filter(r => r.s.value).map(r => ({ pnj: r.s.value, nb: Math.max(1, +r.n.value || 1), ...(r.c.checked ? { cache: true } : {}) }));
   }
   return () => val;
 }
@@ -3921,7 +3923,11 @@ function avecDepart(pl, cs, forcer) {
 function pnjsDuDepart(ca) { const cs = T.combattants || []; return ((ca && ca.arrivee) || []).filter(ref => EL[ref] && EL[ref].type === "pnj" && !cs.some(k => k.ref === ref)).map(ref => ({ ...combattantDe(EL[ref], 0), camp: "allie" })); }
 function lancer(r) {
   const nv = [];
-  (r.creatures || []).forEach(x => { const p = EL[x.pnj]; if (!p) return; const n = Math.max(1, +x.nb || 1); for (let i = 1; i <= n; i++) nv.push(combattantDe(p, n > 1 ? i : 0)); });
+  // Une même créature peut revenir dans plusieurs lignes (ex. 2 carcasses qui poursuivent, 2 en patrouille) : la numérotation continue.
+  // « cache » : ces créatures entrent cachées (👁 pour les révéler), ex. des poursuivants encore hors de vue.
+  const total = {}, vus = {};
+  (r.creatures || []).forEach(x => { if (EL[x.pnj]) total[x.pnj] = (total[x.pnj] || 0) + Math.max(1, +x.nb || 1); });
+  (r.creatures || []).forEach(x => { const p = EL[x.pnj]; if (!p) return; const n = Math.max(1, +x.nb || 1); for (let i = 1; i <= n; i++) { const no = vus[x.pnj] = (vus[x.pnj] || 0) + 1; const k = combattantDe(p, total[x.pnj] > 1 ? no : 0); if (x.cache) k.cache = true; nv.push(k); } });
   const gardes = (T.combattants || []).filter(k => k.camp !== "ennemi");
   const cs = trier([...gardes, ...pjManquants(), ...nv]);
   carteDuCombat(r);
