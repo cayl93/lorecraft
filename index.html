@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=44"></script>
+<script src="blobs/index.js?v=45"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -3137,7 +3137,10 @@ function ecrireT(nv) {
 }
 const noter = texte => [...(T.journal || []), { t: Date.now(), texte }];
 
+// Pendant qu'on glisse un jeton, l'écran du MJ ne se redessine pas (sinon le glisser serait interrompu).
+let GLISSE_PL = false;
 function occupe() {
+  if (GLISSE_PL) return true;
   const a = document.activeElement;
   if (!a || !racine.contains(a)) return false;
   return a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.value !== "" && a.type !== "checkbox");
@@ -5329,7 +5332,8 @@ function plateauScene(parent, mj, cleVue) {
   else { for (let x = p.ox % p.case; x <= d.w; x += p.case) path += `M${x} 0V${d.h}`; for (let y = p.oy % p.case; y <= d.h; y += p.case) path += `M0 ${y}H${d.w}`; }
   const pa = document.createElementNS(NSV, "path"); pa.setAttribute("d", path); g.appendChild(pa); monde.appendChild(g);
   const cv = el("canvas", { class: "pl-brouillard", width: d.w, height: d.h }, monde);
-  const dessinerBrouillard = () => {
+  const pBase = p;
+  const dessinerBrouillard = (p = pBase) => {
     const x = cv.getContext("2d"); x.clearRect(0, 0, d.w, d.h);
     if (p.vision) { // ombre et lumière : noir = jamais vu, voilé = déjà exploré, clair = vu maintenant
       const V = visionPl(p), vis = V ? V.vis : new Set(), rev = new Set(p.reveles), n = nbCases(p);
@@ -5425,7 +5429,20 @@ function plateauScene(parent, mj, cleVue) {
   scene.addEventListener("pointermove", ev => {
     if (!doigts.has(ev.pointerId) || !geste) return; doigts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (geste.type === "pince" && doigts.size === 2) { const [a, b] = [...doigts.values()], r = scene.getBoundingClientRect(); zoomer(geste.s * Math.hypot(a.x - b.x, a.y - b.y) / geste.d / v.s, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); return; }
-    if (geste.type === "jeton") { const dx = (ev.clientX - geste.x0) / v.s, dy = (ev.clientY - geste.y0) / v.s; if (Math.abs(dx) + Math.abs(dy) > 3) geste.bouge = true; geste.el.style.left = geste.l + dx + "px"; geste.el.style.top = geste.t + dy + "px"; return; }
+    if (geste.type === "jeton") {
+      const dx = (ev.clientX - geste.x0) / v.s, dy = (ev.clientY - geste.y0) / v.s; if (Math.abs(dx) + Math.abs(dy) > 3) geste.bouge = true; geste.el.style.left = geste.l + dx + "px"; geste.el.style.top = geste.t + dy + "px";
+      // Ombre et lumière : l'ombre suit le personnage pendant qu'on le glisse, ici et sur la télé.
+      if (geste.bouge && p.vision && (T.combattants || []).some(k => k.id === geste.id && k.camp === "pj")) {
+        const c = caseDe(ev), cle = c.x + ":" + c.y;
+        if (cle !== geste.derniere && estSol(p, c.x, c.y, nbCases(p))) {
+          geste.derniere = cle; GLISSE_PL = true;
+          const tmp = { ...PL, jetons: { ...PL.jetons, [geste.id]: { x: c.x, y: c.y } } }; dessinerBrouillard(tmp);
+          const g = geste, envoyer = () => { g.envoi = 0; g.dernierEnvoi = Date.now(); if (GLISSE_PL) ecrirePl(avecExploration({ ...PL, jetons: { ...PL.jetons, [g.id]: { x: c.x, y: c.y } } })); };
+          clearTimeout(g.envoi); const att = 250 - (Date.now() - (g.dernierEnvoi || 0)); if (att <= 0) envoyer(); else g.envoi = setTimeout(envoyer, att);
+        }
+      }
+      return;
+    }
     if (geste.type === "peindre") { ajouterPinceau(caseDe(ev)); return; }
     if (geste.type === "rect") { geste.b = mondeDe(ev); majRect(geste); return; }
     if (geste.type === "dessin") { const w = mondeDe(ev), l = geste.pts[geste.pts.length - 1]; if (Math.hypot(w.x - l[0], w.y - l[1]) >= Math.max(3, p.case * .06)) { geste.pts.push([Math.round(w.x), Math.round(w.y)]); geste.el.setAttribute("d", cheminDe(geste.pts)); } return; }
@@ -5434,7 +5451,9 @@ function plateauScene(parent, mj, cleVue) {
   });
   const fin = ev => {
     if (!doigts.has(ev.pointerId)) return; doigts.delete(ev.pointerId);
-    const g2 = geste; if (doigts.size) return; geste = null; if (!g2 || ev.type !== "pointerup") return;
+    const g2 = geste; if (doigts.size) return; geste = null;
+    if (g2 && g2.type === "jeton") { clearTimeout(g2.envoi); if (GLISSE_PL) { GLISSE_PL = false; if (ev.type !== "pointerup") afficher(); } }
+    if (!g2 || ev.type !== "pointerup") return;
     if (g2.type === "jeton") {
       if (!g2.bouge) { choixPl = choixPl === g2.id ? null : g2.id; afficher(); return; }
       const c = caseDe(ev); placer(g2.id, c);
