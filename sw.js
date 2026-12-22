@@ -1,5 +1,5 @@
 // Service worker de Lorecraft : l'app s'ouvre même hors ligne (les données restent en ligne).
-const CACHE = "lorecraft-v35";
+const CACHE = "lorecraft-v36";
 const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "lorecraft-ergo.js", "lorecraft-ergo.css", "lorecraft-srd.js", "lorecraft-perso-donnees.js", "lorecraft-perso.js", "lorecraft-seance.js", "lorecraft-salle.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon.svg", "apple-touch-icon.png", "lorecraft-logo.js", "lorecraft-menu.js", "lorecraft-ui.js", "lorecraft-ux.js", "lorecraft-ux.css"];
 
 self.addEventListener("install", e => {
@@ -24,7 +24,8 @@ self.addEventListener("fetch", e => {
     return;
   }
   // Fichiers de l'app : réseau d'abord, pour recevoir les mises à jour.
-  e.respondWith(fetch(r).then(res => {
+  // no-cache : le navigateur revérifie auprès du serveur, pour ne jamais garder une ancienne version de l'app.
+  e.respondWith(fetch(r.url, { cache: "no-cache", credentials: "same-origin" }).then(res => {
     if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(k => k.put(r, cp)); }
     return res;
   }).catch(() => caches.match(r).then(c => c || caches.match("index.html"))));
