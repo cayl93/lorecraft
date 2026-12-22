@@ -212,6 +212,13 @@
   // ---------- images et fichiers ----------
   // Images venues de la version Claude : servies par GitHub Pages (dossier blobs/).
   const ANCIENNES = window.LORECRAFT_BLOBS || {};
+  // Si une image récente du dépôt (blobs/) n'est pas encore dans la liste gardée en cache par le navigateur,
+  // elle est d'abord cherchée chez Supabase ; en cas d'échec, on retente dans blobs/.
+  document.addEventListener("error", e => {
+    const t = e.target; if (!t || t.tagName !== "IMG" || t.dataset.repli) return;
+    const m = /\/storage\/v1\/object\/public\/[^/]+\/([0-9a-f]{32})$/.exec(t.src || ""); if (!m) return;
+    t.dataset.repli = "1"; t.src = "blobs/" + m[1] + ".jpg";
+  }, true);
   const blobUrl = id => /^(data:|https?:)/.test(String(id || "")) ? id : ANCIENNES[id] ? `blobs/${id}.${ANCIENNES[id]}` : `${SB_URL}/storage/v1/object/public/${BUCKET}/${encodeURIComponent(id)}`;
   function nouvelIdFichier() { const a = new Uint8Array(16); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, "0")).join(""); }
   const assets = Object.freeze({
