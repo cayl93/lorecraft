@@ -338,6 +338,8 @@ li.resolu { opacity: .6; }
 .pl-scene.pl-page { height: calc(100vh - 260px); min-height: 340px; margin-top: 4px; }
 .pl-zone { margin-bottom: 10px; }
 .pl-reserve .puce.place { opacity: .6; }
+.pl-lumiere { position: absolute; display: grid; place-items: center; pointer-events: none; filter: drop-shadow(0 0 6px #ffd27a); }
+.pl-visions { gap: 10px; flex-wrap: wrap; margin: 4px 0; }
 .pl-suivi { position: sticky; top: 0; max-height: calc(100vh - 120px); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 10px; background: rgba(10, 13, 28, .6); }
 .pl-suivi .mj-portrait { max-width: 64px; }
 @media (max-width: 900px) { .pl-grand { grid-template-columns: 1fr; } .pl-suivi { position: static; max-height: none; } }
@@ -1057,7 +1059,7 @@ const DICT_EN = {
 "Tout révéler": "Reveal all", "Tout masquer": "Hide all", "À placer (touche un nom, puis une case) :": "To place (tap a name, then a square):", "Tous les combattants sont sur le plateau.": "All combatants are on the map.", "Lance une rencontre ou ajoute des combattants dans ▶ Table.": "Run an encounter or add combatants in ▶ Table.",
 "+ Jeton libre": "+ Free token", "Nom du jeton": "Token name", "Retirer du plateau": "Remove from map", "Vider le plateau": "Clear the map",
 "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; molette ou pincement pour zoomer. Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈).": "Drag a token to move it; drag the map to pan; scroll or pinch to zoom. With fog on, paint squares to reveal or hide. Players see neither hidden squares nor hidden combatants (🙈).",
-"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "⚔ Masquer le suivi": "⚔ Hide combat tracker", "Cette scène n'a pas de carte de combat liée : la télé garde l'image de la scène.": "This scene has no linked battle map: the TV keeps the scene image.", "Retire les ennemis, efface la mesure et remet la télé sur l'image de la scène": "Removes enemies, clears the measurement and puts the TV back on the scene image", "Tous les combattants sont sur le plateau (touche un nom pour le déplacer) :": "Everyone is on the board (tap a name to move it):", "⚔ Suivre le combat": "⚔ Track the combat", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
+"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "⚔ Masquer le suivi": "⚔ Hide combat tracker", "🟫 Sol": "🟫 Floor", "🪨 Roche": "🪨 Rock", "💡 Lumière": "💡 Light", "🌑 Ombre et lumière": "🌑 Light and shadow", "🌑 Ombre et lumière : activée": "🌑 Light and shadow: on", "Oublier l'exploration": "Forget exploration", "Vision dans le noir (pieds) :": "Darkvision (feet):", "Portée de la lumière": "Light range", "Touche une case pour poser ou retirer une lumière.": "Tap a cell to place or remove a light.", "Peins les cases où l'on peut marcher et voir.": "Paint walkable, see-through cells.", "Peins la roche : elle bloque la vue (en rouge pour toi).": "Paint rock: it blocks sight (red for you).", "Cette scène n'a pas de carte de combat liée : la télé garde l'image de la scène.": "This scene has no linked battle map: the TV keeps the scene image.", "Retire les ennemis, efface la mesure et remet la télé sur l'image de la scène": "Removes enemies, clears the measurement and puts the TV back on the scene image", "Tous les combattants sont sur le plateau (touche un nom pour le déplacer) :": "Everyone is on the board (tap a name to move it):", "⚔ Suivre le combat": "⚔ Track the combat", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
 "Pour une image qui a déjà une grille dessinée, ajuste la taille des cases et le décalage jusqu'à ce que les lignes se superposent.": "For an image with a drawn grid, adjust square size and offset until the lines match.",
 "Ambiance sonore": "Ambient sound", "Des sons d'ambiance créés directement par l'application, sans fichier : ils jouent sur cet appareil et continuent quand tu changes d'onglet. Mélange-les et règle chaque volume.": "Ambient sounds generated by the app itself, without files: they play on this device and keep going when you switch tabs. Mix them and set each volume.",
 "Volume général": "Master volume", "■ Tout arrêter": "■ Stop all", "🔊 Arrêter l'ambiance": "🔊 Stop ambience", "Village dans la brume": "Village in the fog", "Taverne au coin du feu": "Tavern by the fire", "Crypte": "Crypt", "Tempête en mer": "Storm at sea", "Nuit en forêt": "Night in the forest",
@@ -3911,8 +3913,8 @@ function jouerScene(id) {
   else if (s && s.musique && EL[s.musique]) mu = { id: s.musique, joue: true, vol: (T.musique && T.musique.vol) ?? .6 };
   ecrireT({ ...T, scene: id || "", musique: mu, tele: tele === "auto" ? teleAuto(T.tele) : tele, affiche, journal: s ? noter("Scène : " + s.titre) : T.journal });
 }
-const CHAMPS_CARTE = ["image", "w", "h", "case", "caseH", "ox", "oy", "cols", "rows", "hex", "hexPlat", "hexInv", "brouillard", "sansGrille"];
-const carteDe = p => Object.fromEntries(CHAMPS_CARTE.map(k => [k, p[k] ?? (["hex", "hexPlat", "brouillard", "sansGrille"].includes(k) ? false : "")]));
+const CHAMPS_CARTE = ["image", "w", "h", "case", "caseH", "ox", "oy", "cols", "rows", "hex", "hexPlat", "hexInv", "brouillard", "sansGrille", "vision", "sol", "lumieres"];
+const carteDe = p => Object.fromEntries(CHAMPS_CARTE.map(k => [k, p[k] ?? (["hex", "hexPlat", "brouillard", "sansGrille", "vision"].includes(k) ? false : k === "lumieres" ? [] : "")]));
 const memeCarte = (a, b) => !!a && !!b && ["image", "case", "caseH", "ox", "oy", "hex", "hexPlat", "hexInv", "cols", "rows"].every(k => (a[k] ?? "") === (b[k] ?? ""));
 function chargerCarte(ca, montrer) {
   if (!cid || !ca) return;
@@ -5131,6 +5133,40 @@ function caseDuPoint(p, x, y) {
   }
   return best;
 }
+// ---------- ombre et lumière (vision des personnages) ----------
+// p.vision : la carte se dévoile toute seule selon ce que voient les PJ.
+// p.sol : chaîne de « 1 » (sol) et « 0 » (roche, bloque la vue), une case par caractère, ligne par ligne.
+// p.lumieres : [{ x, y, r }] sources de lumière (r en cases). p.visionPJ : { ref: pieds } réglages par PJ.
+const visionNotes = pj => { const m = /(?:darkvision|vision dans le noir|vision nocturne)\s*:?\s*(\d+)\s*(ft|pi|pieds|m)?/i.exec((pj && (pj.notes || pj.details || pj.vision_txt)) || ""); if (!m) return 0; const v = +m[1]; return /^m$/i.test(m[2] || "") ? Math.round(v / 0.3) : v; };
+function visionDe(p, k) { const r = (p.visionPJ || {})[k.ref]; if (r !== undefined && r !== "") return +r || 0; const pj = PJ[k.ref] || EL[k.ref]; return visionNotes(pj); }
+const estSol = (p, i, j, n) => i >= 0 && j >= 0 && i < n.c && j < n.r && (!p.sol || p.sol.length !== n.c * n.r || p.sol[j * n.c + i] === "1");
+function vue(p, a, b, n) { // ligne de vue entre deux cases (les cases de roche intermédiaires la coupent)
+  const A = centreCase(p, a.x, a.y), B = centreCase(p, b.x, b.y), dd = Math.hypot(B.x - A.x, B.y - A.y), pas = Math.max(1, Math.ceil(dd / (pasCase(p) * .4)));
+  for (let s = 1; s < pas; s++) { const t = s / pas, c = caseDuPoint(p, A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t); if ((c.x !== a.x || c.y !== a.y) && (c.x !== b.x || c.y !== b.y) && !estSol(p, c.x, c.y, n)) return false; }
+  return true;
+}
+function casesAutour(p, c, R, n, f) { const R2 = Math.ceil(R / (HEXPLAT(p) ? .75 : 1)) + 1; for (let j = Math.max(0, c.y - R2); j <= Math.min(n.r - 1, c.y + R2); j++) for (let i = Math.max(0, c.x - R2); i <= Math.min(n.c - 1, c.x + R2); i++) if (distCases(p, c, { x: i, y: j }) <= R) f(i, j); }
+let CACHE_VISION = { cle: "", res: null };
+function visionPl(p) {
+  if (!p.vision) return null;
+  const n = nbCases(p), pjs = (T.combattants || []).filter(k => k.camp === "pj" && p.jetons[k.id]).map(k => ({ c: p.jetons[k.id], R: Math.max(1, Math.floor(visionDe(p, k) / 5)) }));
+  const cle = JSON.stringify([pjs, p.sol && p.sol.length, p.sol && p.sol.slice(0, 64), (p.sol || "").split("1").length, p.lumieres, p.case, p.caseH, p.ox, p.oy, p.hex, p.hexPlat, p.w, p.h]);
+  if (CACHE_VISION.cle === cle) return CACHE_VISION.res;
+  const vis = new Set(), lumiere = new Set();
+  (p.lumieres || []).forEach(L => casesAutour(p, L, +L.r || 4, n, (i, j) => { if (estSol(p, i, j, n) && vue(p, L, { x: i, y: j }, n)) lumiere.add(i + ":" + j); }));
+  pjs.forEach(({ c, R }) => {
+    vis.add(c.x + ":" + c.y);
+    casesAutour(p, c, R, n, (i, j) => { if (estSol(p, i, j, n) && vue(p, c, { x: i, y: j }, n)) vis.add(i + ":" + j); });
+    lumiere.forEach(k => { if (vis.has(k)) return; const [i, j] = k.split(":").map(Number); if (distCases(p, c, { x: i, y: j }) <= 60 && vue(p, c, { x: i, y: j }, n)) vis.add(k); });
+  });
+  // les parois qui bordent ce qu'on voit sont visibles aussi
+  [...vis].forEach(k => { const [i, j] = k.split(":").map(Number); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < n.c && b < n.r && !estSol(p, a, b, n)) vis.add(a + ":" + b); } });
+  CACHE_VISION = { cle, res: { vis, lumiere } };
+  return CACHE_VISION.res;
+}
+// Ajoute ce que les PJ voient maintenant à ce qu'ils ont déjà exploré.
+function avecExploration(nv) { if (!nv.vision) return nv; const v = visionPl(nv); if (!v) return nv; const r = new Set(nv.reveles || []); let ajout = false; v.vis.forEach(k => { if (!r.has(k)) { r.add(k); ajout = true; } }); return ajout ? { ...nv, reveles: [...r] } : nv; }
+function chaineSol(p) { const n = nbCases(p), L = n.c * n.r; return p.sol && p.sol.length === L ? p.sol : "1".repeat(L); }
 const imageCombattant = k => k ? ((EL[k.ref] || PJ[k.ref] || {}).image || k.image || "") : "";
 function avatar(parent, k, cls) {
   const im = imageCombattant(k), a = el("span", { class: "avatar camp-" + (k.camp || "libre") + (cls ? " " + cls : ""), "aria-hidden": "true" }, parent);
@@ -5202,7 +5238,21 @@ function plateauScene(parent, mj, cleVue) {
   const pa = document.createElementNS(NSV, "path"); pa.setAttribute("d", path); g.appendChild(pa); monde.appendChild(g);
   const cv = el("canvas", { class: "pl-brouillard", width: d.w, height: d.h }, monde);
   const dessinerBrouillard = () => {
-    const x = cv.getContext("2d"); x.clearRect(0, 0, d.w, d.h); if (!p.brouillard) return;
+    const x = cv.getContext("2d"); x.clearRect(0, 0, d.w, d.h);
+    if (p.vision) { // ombre et lumière : noir = jamais vu, voilé = déjà exploré, clair = vu maintenant
+      const V = visionPl(p), vis = V ? V.vis : new Set(), rev = new Set(p.reveles), n = nbCases(p);
+      const forme = (i, j) => { x.beginPath(); if (p.hex) { coinsHex(p, i, j).forEach((q, m) => m ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.closePath(); } else x.rect(p.ox + i * p.case, p.oy + j * p.case, p.case + 0.5, p.case + 0.5); x.fill(); };
+      x.fillStyle = mj ? "rgba(5,6,15,.5)" : "#020308"; x.fillRect(0, 0, d.w, d.h);
+      x.globalCompositeOperation = "destination-out";
+      x.fillStyle = mj ? "rgba(0,0,0,.45)" : "rgba(0,0,0,.4)"; rev.forEach(k => { if (vis.has(k)) return; const [i, j] = k.split(":").map(Number); forme(i, j); });
+      x.fillStyle = "#000"; vis.forEach(k => { const [i, j] = k.split(":").map(Number); forme(i, j); });
+      x.globalCompositeOperation = "source-over";
+      if (mj && V) { x.fillStyle = "rgba(255,210,120,.10)"; V.lumiere.forEach(k => { const [i, j] = k.split(":").map(Number); forme(i, j); }); }
+      if (mj && (modePl === "sol" || modePl === "roc") && p.sol) { x.fillStyle = "rgba(220,60,60,.35)"; for (let j = 0; j < n.r; j++) for (let i = 0; i < n.c; i++) if (!estSol(p, i, j, n)) forme(i, j); }
+      return;
+    }
+    if (mj && (modePl === "sol" || modePl === "roc") && p.sol) { const n = nbCases(p); x.fillStyle = "rgba(220,60,60,.35)"; for (let j = 0; j < n.r; j++) for (let i = 0; i < n.c; i++) if (!estSol(p, i, j, n)) x.fillRect(p.ox + i * p.case, p.oy + j * p.case, p.case, p.case); }
+    if (!p.brouillard) return;
     const rev = new Set(p.reveles), n = nbCases(p);
     x.fillStyle = mj ? "rgba(5,6,15,.55)" : "#05060f";
     if (p.hex) { x.fillRect(0, 0, d.w, d.h); x.globalCompositeOperation = "destination-out"; rev.forEach(k => { const [i, j] = k.split(":").map(Number); const c = coinsHex(p, i, j); x.beginPath(); c.forEach((q, m) => m ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.closePath(); x.fill(); }); x.globalCompositeOperation = "source-over"; return; }
@@ -5217,9 +5267,11 @@ function plateauScene(parent, mj, cleVue) {
   const rectP = el("div", { class: "pl-rect", hidden: true }, monde);
   dessinerTrace(gt, p, p.trace);
   const calque = el("div", { class: "pl-jetons" }, monde);
+  if (mj && p.vision) (p.lumieres || []).forEach(L => { const c = centreCase(p, L.x, L.y), t = Math.max(14, pasCase(p) * 1.4); el("div", { class: "pl-lumiere", text: "💡", title: `Lumière (${L.r} cases)`, style: `left:${c.x - t / 2}px;top:${c.y - t / 2}px;width:${t}px;height:${t}px;font-size:${t * .7}px` }, calque); });
   const rev = new Set(p.reveles);
   jetonsPl(mj).forEach(j => {
-    if (!mj && p.brouillard && !rev.has(j.x + ":" + j.y)) return;
+    if (!mj && p.vision) { const V = visionPl(p); if (j.camp !== "pj" && !(V && V.vis.has(j.x + ":" + j.y))) return; }
+    else if (!mj && p.brouillard && !rev.has(j.x + ":" + j.y)) return;
     const t = el("div", { class: `jeton camp-${j.camp || "libre"}${j.actif ? " actif" : ""}${j.hors ? " hors" : ""}${j.cache ? " cache" : ""}${choixPl === j.id ? " choisi" : ""}`, style: `left:${centreCase(p, j.x, j.y).x - tailleJeton(p) / 2}px;top:${centreCase(p, j.x, j.y).y - tailleJeton(p) / 2}px;width:${tailleJeton(p)}px;height:${tailleJeton(p)}px;${j.couleur ? "--jc:" + j.couleur : ""}`, title: j.nom, "data-id": j.id }, calque);
     const sp = el("span", { text: j.img ? "" : initiales(j.nom) }, t);
     if (j.img) { t.classList.add("avec-image"); el("img", { src: urlImage(j.img), alt: "", draggable: "false" }, sp); }
@@ -5230,7 +5282,17 @@ function plateauScene(parent, mj, cleVue) {
   if (!v.s) v.auto = true;
   const appliquer = () => { monde.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.s})`; };
   // Tant que le MJ n'a ni zoomé ni déplacé la vue, la carte reste centrée et cadrée, même si la zone change de taille.
-  const cadrer = () => { const w = scene.clientWidth, h = scene.clientHeight || 500; if (!w) return; v.s = Math.min(w / d.w, h / d.h, 1.5) || 1; v.x = (w - d.w * v.s) / 2; v.y = Math.max(0, (h - d.h * v.s) / 2); appliquer(); };
+  const cadrer = () => {
+    const w = scene.clientWidth, h = scene.clientHeight || 500; if (!w) return;
+    const V = !mj && p.vision ? visionPl(p) : null;
+    if (V && V.vis.size) { // côté joueurs : on cadre seulement ce qu'ils voient, sans montrer la forme du dédale
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; V.vis.forEach(k => { const [i, j] = k.split(":").map(Number); const c = centreCase(p, i, j); x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x); y1 = Math.max(y1, c.y); });
+      const marge = pasCase(p) * 4, bw = Math.max(x1 - x0 + 2 * marge, pasCase(p) * 30), bh = Math.max(y1 - y0 + 2 * marge, pasCase(p) * 17), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      v.s = Math.min(w / bw, h / bh, 4); v.x = w / 2 - cx * v.s; v.y = h / 2 - cy * v.s; appliquer(); return;
+    }
+    v.s = Math.min(w / d.w, h / d.h, 1.5) || 1; v.x = (w - d.w * v.s) / 2; v.y = Math.max(0, (h - d.h * v.s) / 2); appliquer();
+  };
+  if (!mj && p.vision) v.auto = true; // la caméra des joueurs suit toujours le groupe
   requestAnimationFrame(() => { if (v.auto) cadrer(); else appliquer(); });
   if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (!scene.isConnected) { ro.disconnect(); return; } if (v.auto) cadrer(); }); ro.observe(scene); }
   const zoomer = (f, cx, cy) => { v.auto = false; const ns = Math.min(4, Math.max(0.1, v.s * f)), k = ns / v.s; v.x = cx - (cx - v.x) * k; v.y = cy - (cy - v.y) * k; v.s = ns; appliquer(); };
@@ -5246,8 +5308,9 @@ function plateauScene(parent, mj, cleVue) {
     if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { type: "pince", d: Math.hypot(a.x - b.x, a.y - b.y), s: v.s }; return; }
     const tj = ev.target.closest(".jeton");
     if (mj && peutEcrire && modePl === "deplacer" && tj) { geste = { type: "jeton", id: tj.dataset.id, el: tj, x0: ev.clientX, y0: ev.clientY, l: parseFloat(tj.style.left), t: parseFloat(tj.style.top), bouge: false }; return; }
-    if (mj && peutEcrire && (modePl === "reveler" || modePl === "masquer") && PINCEAU === "rect") { const w = mondeDe(ev); geste = { type: "rect", a: w, b: w }; majRect(geste); return; }
-    if (mj && peutEcrire && (modePl === "reveler" || modePl === "masquer")) { geste = { type: "peindre", cases: new Set() }; ajouterPinceau(caseDe(ev)); return; }
+    if (mj && peutEcrire && (modePl === "reveler" || modePl === "masquer" || modePl === "sol" || modePl === "roc") && PINCEAU === "rect") { if ((modePl === "sol" || modePl === "roc") && !p.sol) p.sol = chaineSol(p); const w = mondeDe(ev); geste = { type: "rect", a: w, b: w }; majRect(geste); return; }
+    if (mj && peutEcrire && (modePl === "reveler" || modePl === "masquer" || modePl === "sol" || modePl === "roc")) { if ((modePl === "sol" || modePl === "roc") && !p.sol) p.sol = chaineSol(p); geste = { type: "peindre", cases: new Set() }; ajouterPinceau(caseDe(ev)); return; }
+    if (mj && peutEcrire && modePl === "lumiere") { const c = caseDe(ev), ls = p.lumieres || [], i = ls.findIndex(L => L.x === c.x && L.y === c.y); ecrirePl(avecExploration({ ...PL, lumieres: i >= 0 ? ls.filter((_, k) => k !== i) : [...ls, { x: c.x, y: c.y, r: RAYON_LUMIERE }] })); afficher(); return; }
     if (mj && peutEcrire && modePl === "dessin") { const w = mondeDe(ev), pa2 = document.createElementNS(NSV, "path"); pa2.setAttribute("stroke", COULEUR_DESSIN); pa2.setAttribute("stroke-width", epais); gd.appendChild(pa2); geste = { type: "dessin", pts: [[Math.round(w.x), Math.round(w.y)]], el: pa2 }; pa2.setAttribute("d", cheminDe(geste.pts)); return; }
     if (mj && peutEcrire && (modePl === "mesure" || modePl === "zone")) { const w = mondeDe(ev), c0 = caseDuPoint(p, w.x, w.y), a = modePl === "zone" && FORME_ZONE !== "cercle" ? w : centreCase(p, c0.x, c0.y); geste = { type: "trace", t: { type: modePl === "mesure" ? "mesure" : FORME_ZONE, a: { x: a.x, y: a.y }, b: { x: a.x, y: a.y } } }; p.trace = geste.t; dessinerTrace(gt, p, p.trace); return; }
     geste = { type: "pan", x0: ev.clientX, y0: ev.clientY, vx: v.x, vy: v.y, bouge: false };
@@ -5261,7 +5324,10 @@ function plateauScene(parent, mj, cleVue) {
     const n2 = nouv.filter(k => !geste.cases.has(k)); n2.forEach(k => geste.cases.add(k)); if (n2.length) peindre(n2);
   };
   const majRect = g2 => { const x = Math.min(g2.a.x, g2.b.x), y = Math.min(g2.a.y, g2.b.y); rectP.hidden = false; Object.assign(rectP.style, { left: x + "px", top: y + "px", width: Math.abs(g2.a.x - g2.b.x) + "px", height: Math.abs(g2.a.y - g2.b.y) + "px" }); rectP.classList.toggle("masquer", modePl === "masquer"); };
-  const peindre = cs => { const s = new Set(p.reveles); cs.forEach(k => modePl === "reveler" ? s.add(k) : s.delete(k)); p.reveles = [...s]; dessinerBrouillard(); };
+  const peindre = cs => {
+    if (modePl === "sol" || modePl === "roc") { const n = nbCases(p), a = chaineSol(p).split(""); cs.forEach(k => { const [i, j] = k.split(":").map(Number); if (i >= 0 && j >= 0 && i < n.c && j < n.r) a[j * n.c + i] = modePl === "sol" ? "1" : "0"; }); p.sol = a.join(""); dessinerBrouillard(); return; }
+    const s = new Set(p.reveles); cs.forEach(k => modePl === "reveler" ? s.add(k) : s.delete(k)); p.reveles = [...s]; dessinerBrouillard();
+  };
   scene.addEventListener("pointermove", ev => {
     if (!doigts.has(ev.pointerId) || !geste) return; doigts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (geste.type === "pince" && doigts.size === 2) { const [a, b] = [...doigts.values()], r = scene.getBoundingClientRect(); zoomer(geste.s * Math.hypot(a.x - b.x, a.y - b.y) / geste.d / v.s, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); return; }
@@ -5278,12 +5344,12 @@ function plateauScene(parent, mj, cleVue) {
     if (g2.type === "jeton") {
       if (!g2.bouge) { choixPl = choixPl === g2.id ? null : g2.id; afficher(); return; }
       const c = caseDe(ev); placer(g2.id, c);
-    } else if (g2.type === "peindre") ecrirePl({ ...PL, reveles: p.reveles });
+    } else if (g2.type === "peindre") ecrirePl((modePl === "sol" || modePl === "roc") ? avecExploration({ ...PL, sol: p.sol }) : { ...PL, reveles: p.reveles });
     else if (g2.type === "rect") {
       rectP.hidden = true; const x0 = Math.min(g2.a.x, g2.b.x), x1 = Math.max(g2.a.x, g2.b.x), y0 = Math.min(g2.a.y, g2.b.y), y1 = Math.max(g2.a.y, g2.b.y);
       const ks = toutesCases(p).filter(([i, j]) => { const q = centreCase(p, i, j); return q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1; }).map(([i, j]) => i + ":" + j);
       if (!ks.length) { const c = caseDuPoint(p, g2.a.x, g2.a.y); ks.push(c.x + ":" + c.y); }
-      peindre(ks); ecrirePl({ ...PL, reveles: p.reveles });
+      peindre(ks); ecrirePl((modePl === "sol" || modePl === "roc") ? avecExploration({ ...PL, sol: p.sol }) : { ...PL, reveles: p.reveles });
     }
     else if (g2.type === "dessin") { let pts = g2.pts; if (pts.length === 1) pts = [pts[0], [pts[0][0] + 1, pts[0][1]]]; if (pts.length > 400) pts = pts.filter((q, i) => i % Math.ceil(pts.length / 400) === 0 || i === pts.length - 1); const ds = [...(PL.dessins || []), { c: COULEUR_DESSIN, p: pts }].slice(-80); ecrirePl({ ...PL, dessins: ds }); }
     else if (g2.type === "trace") { const t = g2.t; if (Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y) < p.case * .3 && t.type === "mesure") { p.trace = null; ecrirePl({ ...PL, trace: null }); } else ecrirePl({ ...PL, trace: t }); afficher(); }
@@ -5296,9 +5362,10 @@ function placer(id, c) {
   const n = nbCases(PL); const x = Math.max(0, Math.min(n.c - 1, c.x)), y = Math.max(0, Math.min(n.r - 1, c.y));
   choixPl = null;
   if (PL.libres.some(l => l.id === id)) ecrirePl({ ...PL, libres: PL.libres.map(l => l.id === id ? { ...l, x, y } : l) });
-  else ecrirePl({ ...PL, jetons: { ...PL.jetons, [id]: { x, y } } });
+  else ecrirePl(avecExploration({ ...PL, jetons: { ...PL.jetons, [id]: { x, y } } }));
   afficher();
 }
+let RAYON_LUMIERE = lire("lorecraft-rayon-lumiere", 6);
 let PINCEAU = lire("lorecraft-pinceau", "case"), FORME_ZONE = "cercle", COULEUR_DESSIN = lire("lorecraft-couleur-dessin", "#ff4d4d");
 const COULEURS_DESSIN = [["#ff4d4d", "Rouge"], ["#ffd54f", "Jaune"], ["#4fc3f7", "Bleu"], ["#9ccc65", "Vert"], ["#b388ff", "Violet"], ["#ffffff", "Blanc"]];
 function optionsOutil(outils) {
@@ -5345,14 +5412,23 @@ function plateau(c0) {
   blocCarteScene(c);
   const outils = el("div", { class: "barre ecriture" }, c);
   const modes = el("div", { class: "puces", role: "group", "aria-label": "Outil" }, outils);
-  [["deplacer", "✋ Déplacer"], ["reveler", "☀ Dissiper le brouillard"], ["masquer", "☾ Remettre le brouillard"], ["mesure", "📏 Mesurer"], ["zone", "◎ Zone"], ["dessin", "✏ Dessiner"]].forEach(([m, t]) => { const b = bouton(modes, t, () => { modePl = m; afficher(); }, "puce"); b.setAttribute("aria-pressed", String(modePl === m)); });
-  if (modePl === "reveler" || modePl === "masquer") {
+  [["deplacer", "✋ Déplacer"], ...(PL.vision ? [["sol", "🟫 Sol"], ["roc", "🪨 Roche"], ["lumiere", "💡 Lumière"]] : [["reveler", "☀ Dissiper le brouillard"], ["masquer", "☾ Remettre le brouillard"]]), ["mesure", "📏 Mesurer"], ["zone", "◎ Zone"], ["dessin", "✏ Dessiner"]].forEach(([m, t]) => { const b = bouton(modes, t, () => { modePl = m; afficher(); }, "puce"); b.setAttribute("aria-pressed", String(modePl === m)); });
+  if (!PL.vision && (modePl === "sol" || modePl === "roc" || modePl === "lumiere")) modePl = "deplacer";
+  if (modePl === "lumiere") { const lr = el("label", { class: "mini", style: "display:inline-flex;gap:6px;align-items:center" }, outils); lr.appendChild(document.createTextNode("Portée de la lumière")); const sr = el("select", { class: "mini" }, lr); [[2, "10 pi"], [4, "20 pi"], [6, "30 pi"], [8, "40 pi"], [12, "60 pi"]].forEach(([v2, t]) => { const o = el("option", { value: v2, text: t }, sr); if (+RAYON_LUMIERE === v2) o.selected = true; }); sr.onchange = () => { RAYON_LUMIERE = +sr.value; ecrire("lorecraft-rayon-lumiere", RAYON_LUMIERE); }; el("span", { class: "aide", text: "Touche une case pour poser ou retirer une lumière." }, outils); }
+  if (modePl === "sol" || modePl === "roc") el("span", { class: "aide", text: modePl === "sol" ? "Peins les cases où l'on peut marcher et voir." : "Peins la roche : elle bloque la vue (en rouge pour toi)." }, outils);
+  if (modePl === "reveler" || modePl === "masquer" || modePl === "sol" || modePl === "roc") {
     const pz = el("div", { class: "puces", role: "group", "aria-label": "Pinceau" }, outils);
     [["case", "1 case"], ["2", "Pinceau moyen"], ["3", "Grand pinceau"], ["rect", "▭ Rectangle"]].forEach(([m, t]) => { const b = bouton(pz, t, () => { PINCEAU = m; ecrire("lorecraft-pinceau", m); afficher(); }, "puce"); b.setAttribute("aria-pressed", String(PINCEAU === m)); });
   }
   optionsOutil(outils);
-  const br = bouton(outils, PL.brouillard ? "Brouillard : activé" : "Brouillard : désactivé", () => ecrirePl({ ...PL, brouillard: !PL.brouillard }), "puce"); br.setAttribute("aria-pressed", String(!!PL.brouillard));
-  if (PL.brouillard) {
+  const vb = bouton(outils, PL.vision ? "🌑 Ombre et lumière : activée" : "🌑 Ombre et lumière", () => { ecrirePl(avecExploration({ ...PL, vision: !PL.vision })); afficher(); }, "puce"); vb.setAttribute("aria-pressed", String(!!PL.vision)); vb.title = "La carte se dévoile toute seule selon ce que voient les personnages (vision dans le noir, lumières, murs)";
+  if (PL.vision) bouton(outils, "Oublier l'exploration", () => { ecrirePl(avecExploration({ ...PL, reveles: [] })); afficher(); }, "btn mini");
+  const br = PL.vision ? null : bouton(outils, PL.brouillard ? "Brouillard : activé" : "Brouillard : désactivé", () => ecrirePl({ ...PL, brouillard: !PL.brouillard }), "puce"); if (br) br.setAttribute("aria-pressed", String(!!PL.brouillard));
+  if (PL.vision) {
+    const vz = el("div", { class: "barre ecriture pl-visions" }, c); el("span", { class: "aide", text: "Vision dans le noir (pieds) :" }, vz);
+    (T.combattants || []).filter(k => k.camp === "pj").forEach(k => { const l = el("label", { class: "mini", style: "display:inline-flex;gap:4px;align-items:center" }, vz); l.appendChild(document.createTextNode(k.nom)); const i = el("input", { type: "number", min: 0, max: 300, step: 5, value: visionDe(PL, k), style: "width:64px" }, l); i.onchange = () => { ecrirePl(avecExploration({ ...PL, visionPJ: { ...(PL.visionPJ || {}), [k.ref]: Math.max(0, +i.value || 0) } })); afficher(); }; });
+  }
+  if (!PL.vision && PL.brouillard) {
     bouton(outils, "Tout révéler", () => { const n = nbCases(PL), r = []; for (let i = 0; i < n.c; i++) for (let j = 0; j < n.r; j++) r.push(i + ":" + j); ecrirePl({ ...PL, reveles: r }); afficher(); }, "btn mini");
     bouton(outils, "Tout masquer", () => { ecrirePl({ ...PL, reveles: [] }); afficher(); }, "btn mini");
   }
