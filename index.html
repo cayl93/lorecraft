@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=51"></script>
+<script src="blobs/index.js?v=52"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -5264,18 +5264,32 @@ function visionPl(p) {
 // Ajoute ce que les PJ voient maintenant à ce qu'ils ont déjà exploré.
 function avecExploration(nv) { if (!nv.vision) return nv; const v = visionPl(nv); if (!v) return nv; const r = new Set(nv.reveles || []); let ajout = false; v.vis.forEach(k => { if (!r.has(k)) { r.add(k); ajout = true; } }); return ajout ? { ...nv, reveles: [...r] } : nv; }
 // Chemin du son : du personnage joueur le plus proche (par les couloirs) jusqu'au PNJ qui appelle.
-let CACHE_SON = { cle: "", res: null };
+// Le son passe au milieu des couloirs : chaque case coûte plus cher quand elle longe un mur.
+let CACHE_MURS = { cle: "", res: null }, CACHE_SON = new Map();
+function distMurs(p) {
+  const n = nbCases(p), cle = (p.sol || "").length + ":" + (p.sol || "").slice(0, 64) + (p.sol || "").split("1").length + p.case + p.hex;
+  if (CACHE_MURS.cle === cle) return CACHE_MURS.res;
+  const W = new Int16Array(n.c * n.r).fill(-1), file = [];
+  for (let j = 0; j < n.r; j++) for (let i = 0; i < n.c; i++) if (!estSol(p, i, j, n)) { W[j * n.c + i] = 0; file.push({ x: i, y: j }); }
+  for (let q = 0; q < file.length; q++) { const c = file[q], dc = W[c.y * n.c + c.x]; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = c.x + di, y = c.y + dj; if ((di || dj) && x >= 0 && y >= 0 && x < n.c && y < n.r && W[y * n.c + x] < 0 && distCases(p, c, { x, y }) === 1) { W[y * n.c + x] = dc + 1; file.push({ x, y }); } } }
+  CACHE_MURS = { cle, res: W }; return W;
+}
 function cheminSon(p, src, pjs) {
   if (!pjs.length) return null;
-  const n = nbCases(p), cle = JSON.stringify([src, pjs, n, (p.sol || "").length, p.case, p.caseH, p.hex, p.hexPlat, p.hexInv]) + (p.sol || "").slice(0, 32);
-  if (CACHE_SON.cle === cle) return CACHE_SON.res;
-  const D = new Int32Array(n.c * n.r).fill(-1), idx = (x, y) => y * n.c + x, file = [src]; D[idx(src.x, src.y)] = 0;
+  const n = nbCases(p), cle = JSON.stringify([src, pjs, n, (p.sol || "").length, p.case, p.caseH, p.hex, p.hexPlat, p.hexInv]) + (p.sol || "").slice(0, 32) + (p.sol || "").split("1").length;
+  if (CACHE_SON.has(cle)) return CACHE_SON.get(cle);
+  const W = distMurs(p), idx = (x, y) => y * n.c + x, D = new Float64Array(n.c * n.r).fill(Infinity);
+  const cout = k => { const w = W[k]; return 1 + (w <= 1 ? 6 : w === 2 ? 2.5 : w === 3 ? .8 : 0); };
   const voisins = c => { const r = []; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const v = { x: c.x + di, y: c.y + dj }; if (estSol(p, v.x, v.y, n) && distCases(p, c, v) === 1) r.push(v); } return r; };
-  for (let q = 0; q < file.length; q++) { const c = file[q], dc = D[idx(c.x, c.y)]; voisins(c).forEach(v => { const k = idx(v.x, v.y); if (D[k] < 0) { D[k] = dc + 1; file.push(v); } }); }
-  let dep = null; pjs.forEach(c => { const dv = D[idx(c.x, c.y)]; if (dv >= 0 && (!dep || dv < D[idx(dep.x, dep.y)])) dep = c; });
+  // Dijkstra (tas binaire)
+  const tas = [], pousser = (d, c) => { tas.push([d, c]); let i = tas.length - 1; while (i) { const pa = (i - 1) >> 1; if (tas[pa][0] <= tas[i][0]) break; [tas[pa], tas[i]] = [tas[i], tas[pa]]; i = pa; } };
+  const tirer = () => { const t = tas[0], l = tas.pop(); if (tas.length) { tas[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < tas.length && tas[a][0] < tas[m][0]) m = a; if (b < tas.length && tas[b][0] < tas[m][0]) m = b; if (m === i) break; [tas[m], tas[i]] = [tas[i], tas[m]]; i = m; } } return t; };
+  D[idx(src.x, src.y)] = 0; pousser(0, src);
+  while (tas.length) { const [dc, c] = tirer(); if (dc > D[idx(c.x, c.y)]) continue; voisins(c).forEach(v => { const k = idx(v.x, v.y), nd = dc + cout(k); if (nd < D[k]) { D[k] = nd; pousser(nd, v); } }); }
+  let dep = null; pjs.forEach(c => { const dv = D[idx(c.x, c.y)]; if (isFinite(dv) && (!dep || dv < D[idx(dep.x, dep.y)])) dep = c; });
   let res = null;
-  if (dep) { res = [dep]; let c = dep; while (D[idx(c.x, c.y)] > 0) { const nx = voisins(c).filter(v => D[idx(v.x, v.y)] === D[idx(c.x, c.y)] - 1); if (!nx.length) break; c = nx[0]; res.push(c); } }
-  CACHE_SON = { cle, res }; return res;
+  if (dep) { res = [dep]; let c = dep, garde = 0; while (D[idx(c.x, c.y)] > 0 && garde++ < 5000) { let best = null; voisins(c).forEach(v => { if (!best || D[idx(v.x, v.y)] < D[idx(best.x, best.y)]) best = v; }); if (!best || D[idx(best.x, best.y)] >= D[idx(c.x, c.y)]) break; c = best; res.push(c); } }
+  if (CACHE_SON.size > 20) CACHE_SON.clear(); CACHE_SON.set(cle, res); return res;
 }
 function chaineSol(p) { const n = nbCases(p), L = n.c * n.r; return p.sol && p.sol.length === L ? p.sol : "1".repeat(L); }
 const imageCombattant = k => k ? ((EL[k.ref] || PJ[k.ref] || {}).image || k.image || "") : "";
@@ -5391,7 +5405,9 @@ function plateauScene(parent, mj, cleVue) {
       // première case du trajet qui est dans le noir (pour les joueurs)
       let b = V ? ch.findIndex(c => !V.vis.has(c.x + ":" + c.y)) : Math.min(5, ch.length - 1); if (b < 1) b = 1;
       const cle = ch[b].x + ":" + ch[b].y; if (faits.has(cle)) return; faits.add(cle);
-      const bord = centreCase(p, ch[b - 1].x, ch[b - 1].y), fond = centreCase(p, ch[Math.min(ch.length - 1, b + 2)].x, ch[Math.min(ch.length - 1, b + 2)].y);
+      // axe du couloir : moyenne des cases avant et après la lisière (lisse les zigzags des hexagones)
+      const moy = (a2, b2) => { const l = ch.slice(Math.max(0, a2), Math.min(ch.length, b2 + 1)).map(c => centreCase(p, c.x, c.y)); return { x: l.reduce((t, q) => t + q.x, 0) / l.length, y: l.reduce((t, q) => t + q.y, 0) / l.length }; };
+      const bord = moy(b - 3, b - 1), fond = moy(b + 1, b + 4);
       // centre des vagues : un peu dans le noir ; elles s'ouvrent vers le groupe
       const ang = Math.atan2(bord.y - fond.y, bord.x - fond.x), ouv = 0.7;
       // les vagues restent dans les couloirs : on les découpe sur les cases de sol autour de leur source
