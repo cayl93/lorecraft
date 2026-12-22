@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=37"></script>
+<script src="blobs/index.js?v=38"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -641,8 +641,10 @@ body.mode-tele header, body.mode-tele .barre-app { display: none !important; }
 .tele-vide { position: fixed; inset: 0; display: grid; place-items: center; font: clamp(40px, 6vw, 90px) var(--display); color: #c9a227; background: radial-gradient(#1a1630, #05040a); }
 .tele-plateau .pl-scene { position: absolute; inset: 0; height: 100% !important; border: 0; border-radius: 0; }
 .tele-plateau .pl-scene .zoom { display: none; }
-.tele-init { position: fixed; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 5; }
-.tele-init > span { display: inline-flex; align-items: center; background: rgba(10,8,16,.85); color: #eee; padding: 4px 12px; border-radius: 14px; font-size: 18px; border: 1px solid rgba(255,255,255,.15); }
+.tele-init { position: fixed; left: 0; right: 0; bottom: 0; height: 52px; padding: 0 12px; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; z-index: 5; overflow: hidden; background: #05060f; }
+.tele-plateau.avec-init { bottom: 52px; }
+.tele-init > span { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(10,8,16,.85); color: #eee; padding: 4px 12px; border-radius: 14px; font-size: 18px; border: 1px solid rgba(255,255,255,.15); }
+.tele-init.serre > span { font-size: 14px; padding: 3px 8px; }
 .tele-init > span.actif { border-color: #ffd56a; color: #ffd56a; box-shadow: 0 0 12px rgba(255,213,106,.6); }
 .jdr-page.ecran-mj { padding: 10px 12px 0; overflow: hidden; display: flex; }
 .jdr-page.ecran-mj > * { max-width: none; }
@@ -4691,8 +4693,11 @@ function vueTele(r) {
     const box = el("div", { class: "tele-plateau" }, r);
     if (r.dataset.apercu) { const d = dimsPl(PL), s2 = Math.min(1280 / d.w, 720 / d.h, 1.5); vuePl.apercu = { s: s2, x: (1280 - d.w * s2) / 2, y: Math.max(0, (720 - d.h * s2) / 2) }; plateauScene(box, false, "apercu"); }
     else { vuePl.joueurs = null; plateauScene(box, false); }
-    const cs = (T.combattants || []).filter(c => !c.cache);
-    if (cs.length) { const ini = el("div", { class: "tele-init" }, r); cs.forEach(c => { const x = el("span", { class: `camp-${c.camp}${c.id === T.actif ? " actif" : ""}` }, ini); avatar(x, c, "av-tele"); x.appendChild(document.createTextNode(c.nom)); }); }
+    // La bande des noms a sa propre place sous la carte (elle ne cache plus les jetons du bas) ;
+    // en ombre et lumière, seuls les combattants que les PJ voient y figurent.
+    const V = PL.vision ? visionPl(PL) : null;
+    const cs = (T.combattants || []).filter(c => !c.cache && (!V || c.camp === "pj" || (PL.jetons[c.id] && V.vis.has(PL.jetons[c.id].x + ":" + PL.jetons[c.id].y))));
+    if (cs.length) { box.classList.add("avec-init"); const ini = el("div", { class: "tele-init" + (cs.length > 7 ? " serre" : "") }, r); cs.forEach(c => { const x = el("span", { class: `camp-${c.camp}${c.id === T.actif ? " actif" : ""}` }, ini); avatar(x, c, "av-tele"); x.appendChild(document.createTextNode(c.nom)); }); }
     return;
   }
   const sc = EL[T.scene];
