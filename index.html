@@ -333,6 +333,11 @@ li.resolu { opacity: .6; }
 .pl-dessins { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 2; }
 .pl-dessins path { fill: none; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
 .pl-scene.mode-dessin { cursor: crosshair; }
+.pl-grand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; }
+.pl-grand .pl-scene { height: min(78vh, 900px); }
+.pl-suivi { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 10px; background: rgba(10, 13, 28, .6); }
+.pl-suivi .mj-portrait { max-width: 64px; }
+@media (max-width: 900px) { .pl-grand { grid-template-columns: 1fr; } .pl-suivi { position: static; max-height: none; } }
 .pastille-couleur { width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); cursor: pointer; padding: 0; }
 .pastille-couleur[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--suno); }
 .couleurs-dessin { gap: 6px; }
@@ -1049,7 +1054,7 @@ const DICT_EN = {
 "Tout révéler": "Reveal all", "Tout masquer": "Hide all", "À placer (touche un nom, puis une case) :": "To place (tap a name, then a square):", "Tous les combattants sont sur le plateau.": "All combatants are on the map.", "Lance une rencontre ou ajoute des combattants dans ▶ Table.": "Run an encounter or add combatants in ▶ Table.",
 "+ Jeton libre": "+ Free token", "Nom du jeton": "Token name", "Retirer du plateau": "Remove from map", "Vider le plateau": "Clear the map",
 "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; molette ou pincement pour zoomer. Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈).": "Drag a token to move it; drag the map to pan; scroll or pinch to zoom. With fog on, paint squares to reveal or hide. Players see neither hidden squares nor hidden combatants (🙈).",
-"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
+"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "⚔ Masquer le suivi": "⚔ Hide combat tracker", "⚔ Suivre le combat": "⚔ Track the combat", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
 "Pour une image qui a déjà une grille dessinée, ajuste la taille des cases et le décalage jusqu'à ce que les lignes se superposent.": "For an image with a drawn grid, adjust square size and offset until the lines match.",
 "Ambiance sonore": "Ambient sound", "Des sons d'ambiance créés directement par l'application, sans fichier : ils jouent sur cet appareil et continuent quand tu changes d'onglet. Mélange-les et règle chaque volume.": "Ambient sounds generated by the app itself, without files: they play on this device and keep going when you switch tabs. Mix them and set each volume.",
 "Volume général": "Master volume", "■ Tout arrêter": "■ Stop all", "🔊 Arrêter l'ambiance": "🔊 Stop ambience", "Village dans la brume": "Village in the fog", "Taverne au coin du feu": "Tavern by the fire", "Crypte": "Crypt", "Tempête en mer": "Storm at sea", "Nuit en forêt": "Night in the forest",
@@ -5278,9 +5283,15 @@ function blocCarteScene(c) {
   }
 }
 function afficherPlateauPartout() { if (courant.vue === "joueurs") vueJoueurs(); else afficher(); }
-function plateau(c) {
+let SUIVI_PL = lire("lorecraft-suivi-plateau", true);
+function plateau(c0) {
   const k = camp(); if (!k) return;
+  // En combat, le suivi (initiative, PV, tour en cours, jets) s'affiche à côté du plateau.
+  const enCombat = !!(T.combattants || []).length, suivi = enCombat && SUIVI_PL;
+  let c = c0, aside = null;
+  if (suivi) { const g = el("div", { class: "pl-grand" }, c0); c = el("div", { class: "pl-gauche" }, g); aside = el("aside", { class: "pl-suivi", "aria-label": "Suivi du combat" }, g); }
   const tete = el("div", { class: "barre" }, c); el("h1", { text: "Plateau de combat", style: "margin:0 auto 0 0" }, tete);
+  if (enCombat) { const bs = bouton(tete, SUIVI_PL ? "⚔ Masquer le suivi" : "⚔ Suivre le combat", () => { SUIVI_PL = !SUIVI_PL; ecrire("lorecraft-suivi-plateau", SUIVI_PL); afficher(); }, "btn mini" + (SUIVI_PL ? " or" : "")); bs.setAttribute("aria-pressed", String(!!SUIVI_PL)); }
   const vis = bouton(tete, PL.visible ? "📡 Montré aux joueurs" : "📡 Montrer aux joueurs", () => ecrirePl({ ...PL, visible: !PL.visible }), "btn ecriture" + (PL.visible ? " or" : "")); vis.setAttribute("aria-pressed", String(!!PL.visible));
   blocCarteScene(c);
   const outils = el("div", { class: "barre ecriture" }, c);
@@ -5313,6 +5324,7 @@ function plateau(c) {
     bouton(r, "Annuler", () => { choixPl = null; afficher(); }, "btn mini");
   }
   plateauScene(c, true);
+  if (aside) mjCombat(aside);
   el("p", { class: "aide", text: "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; molette ou pincement pour zoomer. Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈)." }, c);
 }
 let reglagesOuverts = false;
