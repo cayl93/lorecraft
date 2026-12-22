@@ -335,8 +335,9 @@ li.resolu { opacity: .6; }
 .pl-scene.mode-dessin { cursor: crosshair; }
 .pl-grand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 14px; align-items: start; }
 .jdr-page > .pl-grand, .jdr-page > .pl-zone { max-width: none; }
-.pl-scene.pl-page { height: calc(100vh - 170px); min-height: 380px; margin-top: 4px; }
+.pl-scene.pl-page { height: calc(100vh - 260px); min-height: 340px; margin-top: 4px; }
 .pl-zone { margin-bottom: 10px; }
+.pl-reserve .puce.place { opacity: .6; }
 .pl-suivi { position: sticky; top: 0; max-height: calc(100vh - 120px); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 10px; background: rgba(10, 13, 28, .6); }
 .pl-suivi .mj-portrait { max-width: 64px; }
 @media (max-width: 900px) { .pl-grand { grid-template-columns: 1fr; } .pl-suivi { position: static; max-height: none; } }
@@ -1056,7 +1057,7 @@ const DICT_EN = {
 "Tout révéler": "Reveal all", "Tout masquer": "Hide all", "À placer (touche un nom, puis une case) :": "To place (tap a name, then a square):", "Tous les combattants sont sur le plateau.": "All combatants are on the map.", "Lance une rencontre ou ajoute des combattants dans ▶ Table.": "Run an encounter or add combatants in ▶ Table.",
 "+ Jeton libre": "+ Free token", "Nom du jeton": "Token name", "Retirer du plateau": "Remove from map", "Vider le plateau": "Clear the map",
 "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; molette ou pincement pour zoomer. Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈).": "Drag a token to move it; drag the map to pan; scroll or pinch to zoom. With fog on, paint squares to reveal or hide. Players see neither hidden squares nor hidden combatants (🙈).",
-"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "⚔ Masquer le suivi": "⚔ Hide combat tracker", "⚔ Suivre le combat": "⚔ Track the combat", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
+"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "⚔ Masquer le suivi": "⚔ Hide combat tracker", "Cette scène n'a pas de carte de combat liée : la télé garde l'image de la scène.": "This scene has no linked battle map: the TV keeps the scene image.", "Retire les ennemis, efface la mesure et remet la télé sur l'image de la scène": "Removes enemies, clears the measurement and puts the TV back on the scene image", "Tous les combattants sont sur le plateau (touche un nom pour le déplacer) :": "Everyone is on the board (tap a name to move it):", "⚔ Suivre le combat": "⚔ Track the combat", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
 "Pour une image qui a déjà une grille dessinée, ajuste la taille des cases et le décalage jusqu'à ce que les lignes se superposent.": "For an image with a drawn grid, adjust square size and offset until the lines match.",
 "Ambiance sonore": "Ambient sound", "Des sons d'ambiance créés directement par l'application, sans fichier : ils jouent sur cet appareil et continuent quand tu changes d'onglet. Mélange-les et règle chaque volume.": "Ambient sounds generated by the app itself, without files: they play on this device and keep going when you switch tabs. Mix them and set each volume.",
 "Volume général": "Master volume", "■ Tout arrêter": "■ Stop all", "🔊 Arrêter l'ambiance": "🔊 Stop ambience", "Village dans la brume": "Village in the fog", "Taverne au coin du feu": "Tavern by the fire", "Crypte": "Crypt", "Tempête en mer": "Storm at sea", "Nuit en forêt": "Night in the forest",
@@ -3151,7 +3152,7 @@ function afficher() {
     const mb = el("div", { class: "mj-mini-barre" }, racine);
     const h0 = hist(), k0 = camp();
     el("span", { class: "mmb-titre", text: "▶ " + [(h0 && h0.titre) || "", k0 ? nomCampagne(k0) : ""].filter(Boolean).join(" · ") }, mb);
-    if ((T.combattants || []).length) el("span", { class: "mmb-round", text: "Round " + (T.round || 1) }, mb);
+    if (T.actif && (T.combattants || []).length) el("span", { class: "mmb-round", text: "Round " + (T.round || 1) }, mb);
     bouton(mb, "☰ Menu", () => { MENU_MJ = true; afficher(); }, "btn mini").title = "Afficher les menus de l'app (histoire, campagne, modes)";
   }
   const barre = el("div", { class: "jdr-barre" }, racine);
@@ -3762,8 +3763,10 @@ function attaquesDe(e) {
 }
 let JETS_ATT = {}, MANUEL = lire("lorecraft-des-manuels", false), SAISIES = {}, CIBLE_ATT = "";
 function groupesDe(expr) { const g = { des: [], cst: 0 }; const re = /([+-]?)(?:(\d*)d(\d+)|(\d+))/g; let m; while ((m = re.exec(expr))) { const sg = m[1] === "-" ? -1 : 1; if (m[3]) g.des.push({ nb: +m[2] || 1, fa: +m[3], sg }); else g.cst += sg * +m[4]; } return g; }
+let MAJ_TOUCHER = [];
 function panneauAttaques(c, ref, k) {
   const at = attaquesDe(ref); if (!at.length) return;
+  MAJ_TOUCHER = [];
   const box = el("div", { class: "attaques" }, c);
   const tt = el("div", { class: "barre", style: "margin:0 0 6px" }, box);
   el("h3", { text: "⚔ Attaques et sorts", style: "margin:0 auto 0 0" }, tt);
@@ -3792,9 +3795,17 @@ function panneauAttaques(c, ref, k) {
       if (a.toucher) {
         const r = el("div", { class: "am-ligne" }, z); el("span", { text: "🎯 d20" }, r);
         const inp = el("input", { type: "number", inputmode: "numeric", min: 1, max: 20, value: sv.d20 || "", class: "am-de", "aria-label": "Résultat du d20 pour " + a.nom }, r);
-        inp.onchange = () => { sv.d20 = inp.value; afficher(); };
         el("span", { text: a.toucher }, r);
-        el("b", { class: "am-total" + (nat === 20 ? " crit" : nat === 1 ? " rate" : ""), text: nat ? `= ${nat + parseInt(a.toucher)}${nat === 20 ? " · CRITIQUE (dés ×2)" : nat === 1 ? " · échec auto" : ""}` : "" }, r);
+        const tb = el("b", { class: "am-total" }, r);
+        // Le total se met à jour sans redessiner la fiche (sinon le dé de dégâts qu'on vient de toucher s'efface).
+        const majToucher = () => {
+          const n = +sv.d20 || 0, cb = (T.combattants || []).find(x => x.id === CIBLE_ATT), tot = n + parseInt(a.toucher), ca = cb && +cb.ca;
+          const verdict = !n ? "" : n === 20 ? " · CRITIQUE (dés ×2)" : n === 1 ? " · échec auto" : ca ? (tot >= ca ? ` · touche (CA ${ca})` : ` · raté (CA ${ca})`) : "";
+          tb.className = "am-total" + (n === 20 ? " crit" : n === 1 || (ca && n && n !== 20 && tot < ca) ? " rate" : "");
+          tb.textContent = n ? `= ${tot}${verdict}` : "";
+        };
+        MAJ_TOUCHER.push(majToucher); majToucher();
+        inp.oninput = () => { const avant = +sv.d20 === 20; sv.d20 = inp.value; if (avant !== (+inp.value === 20)) afficher(); else majToucher(); };
       }
       const totaux = [];
       const majTotaux = () => { let somme = 0, complet = true; a.degats.forEach((d, n) => { const g = groupesDe(d.expr); let st = g.cst, ok = true; g.des.forEach((gd, gi) => { for (let q = 0; q < gd.nb * (crit ? 2 : 1); q++) { const v = +(sv["d" + n + "-" + gi + "-" + q] || 0); if (!v) ok = false; st += gd.sg * v; } }); if (totaux[n]) totaux[n].textContent = ok ? `= ${Math.max(0, st)} ${d.type}` : ""; if (ok) somme += Math.max(0, st); else complet = false; }); if (tot) { tot.textContent = complet ? `Total : ${somme}` : ""; } appBtns.forEach(bb => { bb.disabled = !complet || !CIBLE_ATT; }); totalCourant = complet ? somme : null; };
@@ -3811,7 +3822,7 @@ function panneauAttaques(c, ref, k) {
         el("span", { text: "Sur" }, ap);
         const sc = el("select", { class: "mini", "aria-label": "Cible" }, ap);
         cibles.forEach(x => { const o = el("option", { value: x.id, text: `${x.nom} (${x.pv}${x.pvMax ? "/" + x.pvMax : ""} PV)` }, sc); if (x.id === CIBLE_ATT) o.selected = true; });
-        sc.onchange = () => { CIBLE_ATT = sc.value; };
+        sc.onchange = () => { CIBLE_ATT = sc.value; MAJ_TOUCHER.forEach(f => f()); };
         const appliquer = moitie => { if (totalCourant === null) return; const cb = (T.combattants || []).find(x => x.id === CIBLE_ATT); if (!cb) return; const n = moitie ? Math.floor(totalCourant / 2) : totalCourant; majC(cb.id, { pv: Math.max(0, cb.pv - n) }); SAISIES[cle] = {}; etat(`${cb.nom} perd ${n} PV (${a.nom})`); };
         appBtns.push(bouton(ap, "Appliquer les dégâts", () => appliquer(false), "btn mini or"));
         if (a.dd) appBtns.push(bouton(ap, "Moitié (sauvegarde réussie)", () => appliquer(true), "btn mini"));
@@ -3833,7 +3844,7 @@ function panneauAttaques(c, ref, k) {
         el("span", { text: nb > 1 ? `Total ${somme} · sur` : "Sur" }, ap);
         const sc = el("select", { class: "mini", "aria-label": "Cible" }, ap);
         cibles.forEach(x => { const o = el("option", { value: x.id, text: `${x.nom} (${x.pv}${x.pvMax ? "/" + x.pvMax : ""} PV)` }, sc); if (x.id === CIBLE_ATT) o.selected = true; });
-        sc.onchange = () => { CIBLE_ATT = sc.value; };
+        sc.onchange = () => { CIBLE_ATT = sc.value; MAJ_TOUCHER.forEach(f => f()); };
         const appliquer = moitie => { const cb = (T.combattants || []).find(x => x.id === CIBLE_ATT); if (!cb) return; const n = moitie ? Math.floor(somme / 2) : somme; majC(cb.id, { pv: Math.max(0, cb.pv - n) }); JETS_ATT[cle] = {}; etat(`${cb.nom} perd ${n} PV (${a.nom})`); };
         bouton(ap, `Appliquer ${somme}`, () => appliquer(false), "btn mini or");
         if (a.dd) bouton(ap, `Moitié (${Math.floor(somme / 2)})`, () => appliquer(true), "btn mini");
@@ -3864,19 +3875,39 @@ function combattantDe(p, i) {
 }
 function combattantPJ(p) { return { id: nouvelId("c"), nom: p.nom, ref: p.id, camp: "pj", init: null, bonus: +p.init || 0, pv: +p.pvMax || 0, pvMax: +p.pvMax || 0, ca: +p.ca || null, etats: [] }; }
 function pjManquants() { return Object.values(PJ).filter(p => !(T.combattants || []).some(k => k.ref === p.id)).map(combattantPJ); }
+// La carte de la scène en cours (si elle en a une) : chargée et montrée pour le combat.
+function carteDuCombat() {
+  const scn = EL[T.scene];
+  if (scn && scn.carte) { chargerCarte(scn.carte, true); return true; }
+  if (scn && !scn.carte && (PL.image || PL.hex)) etat("Cette scène n'a pas de carte de combat liée : la télé garde l'image de la scène.");
+  if ((PL.image || PL.hex) && !PL.visible && !(scn && !scn.carte)) { ecrirePl({ ...PL, visible: true }); return true; }
+  return !!PL.visible;
+}
+const teleAuto = tv => (tv === "salle" || tv === "noir") ? tv : "auto";
+function finCombat() {
+  const cs = T.combattants || [];
+  if (PL.visible || PL.trace) ecrirePl({ ...PL, visible: false, trace: null });
+  ecrireT({ ...T, combattants: cs.filter(k => k.camp !== "ennemi" && k.camp !== "repaire").map(k => ({ ...k, init: null })), round: 1, actif: null, tele: teleAuto(T.tele), journal: noter(`Fin du combat (${T.round || 1} rounds)`) });
+}
 function lancer(r) {
   const nv = [];
   (r.creatures || []).forEach(x => { const p = EL[x.pnj]; if (!p) return; const n = Math.max(1, +x.nb || 1); for (let i = 1; i <= n; i++) nv.push(combattantDe(p, n > 1 ? i : 0)); });
   const gardes = (T.combattants || []).filter(k => k.camp !== "ennemi");
   const cs = trier([...gardes, ...pjManquants(), ...nv]);
-  ecrireT({ ...T, combattants: cs, round: 1, actif: cs[0] ? cs[0].id : null, journal: noter("Combat : " + r.titre) });
+  carteDuCombat();
+  ecrireT({ ...T, combattants: cs, round: 1, actif: cs[0] ? cs[0].id : null, tele: teleAuto(T.tele), journal: noter("Combat : " + r.titre) });
 }
 function jouerScene(id) {
-  const s = EL[id]; if (s && s.carte) chargerCarte(s.carte);
+  const s = EL[id], enCombat = !!T.actif;
+  if (s && s.carte) chargerCarte(s.carte, enCombat && memeCarte(s.carte, PL) && PL.visible);
+  // Hors combat, la carte retourne en coulisse et la mesure s'efface.
+  if (s && !enCombat && (PL.visible || PL.trace)) ecrirePl({ ...PL, visible: false, trace: null });
+  // Hors combat, la télé passe à l'image de la nouvelle scène.
+  const tele = enCombat ? T.tele : (s && s.image ? "auto" : T.tele), affiche = !enCombat && s && s.image ? { titre: "", texte: "", image: s.image } : T.affiche;
   let mu = T.musique || null;
   if (s && s.musique === "__stop") mu = mu ? { ...mu, joue: false } : null;
   else if (s && s.musique && EL[s.musique]) mu = { id: s.musique, joue: true, vol: (T.musique && T.musique.vol) ?? .6 };
-  ecrireT({ ...T, scene: id || "", musique: mu, journal: s ? noter("Scène : " + s.titre) : T.journal });
+  ecrireT({ ...T, scene: id || "", musique: mu, tele: tele === "auto" ? teleAuto(T.tele) : tele, affiche, journal: s ? noter("Scène : " + s.titre) : T.journal });
 }
 const CHAMPS_CARTE = ["image", "w", "h", "case", "caseH", "ox", "oy", "cols", "rows", "hex", "hexPlat", "hexInv", "brouillard", "sansGrille"];
 const carteDe = p => Object.fromEntries(CHAMPS_CARTE.map(k => [k, p[k] ?? (["hex", "hexPlat", "brouillard", "sansGrille"].includes(k) ? false : "")]));
@@ -3884,7 +3915,7 @@ const memeCarte = (a, b) => !!a && !!b && ["image", "case", "caseH", "ox", "oy",
 function chargerCarte(ca, montrer) {
   if (!cid || !ca) return;
   if (memeCarte(ca, PL)) { if (montrer && !PL.visible) ecrirePl({ ...PL, visible: true }); return; }
-  vuePl.mj = null; vuePl.joueurs = null; choixPl = null;
+  vuePl = { mj: null, joueurs: null }; choixPl = null;
   ecrirePl({ ...plVide(), ...ca, jetons: {}, libres: [], reveles: [], trace: null, visible: !!montrer }, montrer ? "Carte montrée" : "Carte prête en coulisse");
 }
 function lierCarte(sid) { if (!EL[sid]) return; majEl(sid, { carte: carteDe(PL) }); etat("Carte liée à « " + EL[sid].titre + " »"); }
@@ -4016,7 +4047,8 @@ function tour(sens) {
   FICHE_MJ = null;
   const cs = T.combattants || []; if (!cs.length) return;
   let i = cs.findIndex(k => k.id === T.actif), r = T.round || 1;
-  if (i < 0) { ecrireT({ ...T, actif: cs[0].id }); return; }
+  if (PL.trace) ecrirePl({ ...PL, trace: null }); // la mesure du tour précédent disparaît
+  if (i < 0) { carteDuCombat(); ecrireT({ ...T, actif: cs[0].id, tele: teleAuto(T.tele) }); return; }
   for (let n = 0; n < cs.length; n++) {
     i += sens;
     if (i >= cs.length) { i = 0; r++; }
@@ -4108,7 +4140,7 @@ function tableInit(c, ecran) {
   if (manq.length) bouton(o, `+ Personnages (${manq.length})`, () => { const n = trier([...cs, ...manq]); ecrireT({ ...T, combattants: n, actif: T.actif || n[0].id }); });
   bouton(o, ajoutOuvert ? "Fermer" : "+ Combattant", () => { ajoutOuvert = !ajoutOuvert; afficher(); });
   if (cs.length && !cs.some(k => k.camp === "repaire")) bouton(o, "+ Repaire (init. 20)", () => { const n = trier([...cs, { id: nouvelId("c"), nom: "Action de repaire", camp: "repaire", init: 19.5, pv: 0, pvMax: 0, etats: [] }]); ecrireT({ ...T, combattants: n }); }).title = "Ajoute une ligne à l'initiative 20 pour les actions de repaire ou les effets du lieu";
-  if (cs.some(k => k.camp === "ennemi")) bouton(o, "Fin du combat", () => ecrireT({ ...T, combattants: cs.filter(k => k.camp !== "ennemi" && k.camp !== "repaire").map(k => ({ ...k, init: null })), round: 1, actif: null, journal: noter(`Fin du combat (${T.round || 1} rounds)`) }));
+  if (cs.some(k => k.camp === "ennemi") || T.actif) bouton(o, "Fin du combat", finCombat).title = "Retire les ennemis, efface la mesure et remet la télé sur l'image de la scène";
   if (cs.length) { const vd = bouton(o, "Vider la table", () => { if (vd.dataset.confirme !== "1") { vd.dataset.confirme = "1"; vd.textContent = "Confirmer"; return; } ecrireT({ ...T, combattants: [], round: 1, actif: null }); }, "btn danger"); }
   if (ajoutOuvert) {
     const f = el("form", { class: "formulaire ecriture" }, c);
@@ -5185,13 +5217,17 @@ function plateauScene(parent, mj, cleVue) {
   });
   // vue : zoom et déplacement
   const v = vuePl[cle] || (vuePl[cle] = { x: 0, y: 0, s: 0 });
+  if (!v.s) v.auto = true;
   const appliquer = () => { monde.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.s})`; };
-  requestAnimationFrame(() => { if (!v.s) { const r = scene.getBoundingClientRect(); v.s = Math.min(r.width / d.w, (r.height || 500) / d.h, 1.5) || 1; v.x = (r.width - d.w * v.s) / 2; v.y = Math.max(0, ((r.height || 500) - d.h * v.s) / 2); } appliquer(); });
-  const zoomer = (f, cx, cy) => { const ns = Math.min(4, Math.max(0.1, v.s * f)), k = ns / v.s; v.x = cx - (cx - v.x) * k; v.y = cy - (cy - v.y) * k; v.s = ns; appliquer(); };
+  // Tant que le MJ n'a ni zoomé ni déplacé la vue, la carte reste centrée et cadrée, même si la zone change de taille.
+  const cadrer = () => { const w = scene.clientWidth, h = scene.clientHeight || 500; if (!w) return; v.s = Math.min(w / d.w, h / d.h, 1.5) || 1; v.x = (w - d.w * v.s) / 2; v.y = Math.max(0, (h - d.h * v.s) / 2); appliquer(); };
+  requestAnimationFrame(() => { if (v.auto) cadrer(); else appliquer(); });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (!scene.isConnected) { ro.disconnect(); return; } if (v.auto) cadrer(); }); ro.observe(scene); }
+  const zoomer = (f, cx, cy) => { v.auto = false; const ns = Math.min(4, Math.max(0.1, v.s * f)), k = ns / v.s; v.x = cx - (cx - v.x) * k; v.y = cy - (cy - v.y) * k; v.s = ns; appliquer(); };
   const z = el("div", { class: "zoom" }, scene);
   [["+", 1.25, "Zoomer"], ["−", 0.8, "Dézoomer"]].forEach(([t, f, l]) => { const b = el("button", { type: "button", text: t, "aria-label": l }, z); b.onclick = () => { const r = scene.getBoundingClientRect(); zoomer(f, r.width / 2, r.height / 2); }; });
-  const bc = el("button", { type: "button", text: "⤢", "aria-label": "Recadrer" }, z); bc.onclick = () => { v.s = 0; afficherPlateauPartout(); };
-  scene.addEventListener("wheel", ev => { ev.preventDefault(); const r = scene.getBoundingClientRect(); zoomer(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
+  const bc = el("button", { type: "button", text: "⤢", "aria-label": "Recadrer" }, z); bc.onclick = () => { v.auto = true; cadrer(); };
+  scene.addEventListener("wheel", ev => { if (scene.classList.contains("pl-page") && !ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); const r = scene.getBoundingClientRect(); zoomer(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX - r.left, ev.clientY - r.top); }, { passive: false });
   const caseDe = ev => { const r = scene.getBoundingClientRect(); return caseDuPoint(p, (ev.clientX - r.left - v.x) / v.s, (ev.clientY - r.top - v.y) / v.s); };
   const doigts = new Map(); let geste = null;
   scene.addEventListener("pointerdown", ev => {
@@ -5224,7 +5260,7 @@ function plateauScene(parent, mj, cleVue) {
     if (geste.type === "rect") { geste.b = mondeDe(ev); majRect(geste); return; }
     if (geste.type === "dessin") { const w = mondeDe(ev), l = geste.pts[geste.pts.length - 1]; if (Math.hypot(w.x - l[0], w.y - l[1]) >= Math.max(3, p.case * .06)) { geste.pts.push([Math.round(w.x), Math.round(w.y)]); geste.el.setAttribute("d", cheminDe(geste.pts)); } return; }
     if (geste.type === "trace") { const w = mondeDe(ev); if (geste.t.type === "mesure") { const c = caseDuPoint(p, w.x, w.y), q = centreCase(p, c.x, c.y); geste.t.b = { x: q.x, y: q.y }; } else geste.t.b = w; dessinerTrace(gt, p, geste.t); return; }
-    if (geste.type === "pan") { const dx = ev.clientX - geste.x0, dy = ev.clientY - geste.y0; if (Math.abs(dx) + Math.abs(dy) > 4) geste.bouge = true; if (geste.bouge) { v.x = geste.vx + dx; v.y = geste.vy + dy; appliquer(); } }
+    if (geste.type === "pan") { const dx = ev.clientX - geste.x0, dy = ev.clientY - geste.y0; if (Math.abs(dx) + Math.abs(dy) > 4) geste.bouge = true; if (geste.bouge) { v.auto = false; v.x = geste.vx + dx; v.y = geste.vy + dy; appliquer(); } }
   });
   const fin = ev => {
     if (!doigts.has(ev.pointerId)) return; doigts.delete(ev.pointerId);
@@ -5313,11 +5349,13 @@ function plateau(c0) {
   bouton(outils, "Réglages", () => { reglagesOuverts = !reglagesOuverts; afficher(); }, "btn mini");
   if (reglagesOuverts) reglagesPlateau(c);
   // réserve : combattants pas encore placés
-  const reserve = (T.combattants || []).filter(x => !PL.jetons[x.id]);
+  const tous = (T.combattants || []).filter(x => x.camp !== "repaire"), reserve = tous.filter(x => !PL.jetons[x.id]);
   const rz = el("div", { class: "pl-reserve ecriture" }, c);
-  el("span", { class: "aide", text: reserve.length ? "À placer (touche un nom, puis une case) :" : (T.combattants || []).length ? "Tous les combattants sont sur le plateau." : "Lance une rencontre ou ajoute des combattants dans ▶ Table." }, rz);
-  reserve.forEach(x => { const b = bouton(rz, x.nom, () => { choixPl = choixPl === x.id ? null : x.id; afficher(); }, "puce camp-" + x.camp); b.setAttribute("aria-pressed", String(choixPl === x.id)); });
-  bouton(rz, "+ Jeton libre", () => { const nom = "Jeton " + (PL.libres.length + 1), id = nouvelId("j"); ecrirePl({ ...PL, libres: [...PL.libres, { id, nom, couleur: "#e9b949", x: 0, y: 0 }] }); choixPl = id; afficher(); }, "btn mini");
+  el("span", { class: "aide", text: reserve.length ? "À placer (touche un nom, puis une case) :" : tous.length ? "Tous les combattants sont sur le plateau (touche un nom pour le déplacer) :" : "Lance une rencontre ou ajoute des combattants dans ▶ Table." }, rz);
+  // L'ordre ne bouge pas quand on place quelqu'un : les noms déjà placés restent, cochés.
+  tous.forEach(x => { const place = !!PL.jetons[x.id]; const b = bouton(rz, (place ? "✓ " : "") + x.nom, () => { choixPl = choixPl === x.id ? null : x.id; afficher(); }, "puce camp-" + x.camp + (place ? " place" : "")); b.setAttribute("aria-pressed", String(choixPl === x.id)); if (place) b.title = "Déjà sur le plateau : touche puis choisis une case pour le déplacer"; });
+  const rzl = el("div", { class: "pl-reserve ecriture", style: "margin-top:4px" }, c);
+  bouton(rzl, "+ Jeton libre", () => { const nom = "Jeton " + (PL.libres.length + 1), id = nouvelId("j"); ecrirePl({ ...PL, libres: [...PL.libres, { id, nom, couleur: "#e9b949", x: 0, y: 0 }] }); choixPl = id; afficher(); }, "btn mini");
   if (choixPl) {
     const lib = PL.libres.find(l => l.id === choixPl), cb = (T.combattants || []).find(x => x.id === choixPl);
     const r = el("div", { class: "rangee ecriture", style: "margin:6px 0" }, c);
@@ -5326,9 +5364,9 @@ function plateau(c0) {
     if (lib || PL.jetons[choixPl]) bouton(r, "Retirer du plateau", () => { const id = choixPl; choixPl = null; if (lib) ecrirePl({ ...PL, libres: PL.libres.filter(l => l.id !== id) }); else { const j = { ...PL.jetons }; delete j[id]; ecrirePl({ ...PL, jetons: j }); } afficher(); }, "btn mini danger");
     bouton(r, "Annuler", () => { choixPl = null; afficher(); }, "btn mini");
   }
-  plateauScene(zoneCarte, true).classList.add("pl-page");
+  plateauScene(zoneCarte, true, "grand").classList.add("pl-page");
   if (aside) mjCombat(aside);
-  el("p", { class: "aide", text: "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; molette ou pincement pour zoomer. Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈)." }, c);
+  el("p", { class: "aide", text: "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; Ctrl + molette, pincement ou boutons + et − pour zoomer (⤢ recentre). Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈)." }, c);
 }
 let reglagesOuverts = false;
 function reglagesPlateau(c) {
