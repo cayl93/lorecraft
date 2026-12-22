@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=48"></script>
+<script src="blobs/index.js?v=49"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -5377,29 +5377,29 @@ function plateauScene(parent, mj, cleVue) {
   const gt = document.createElementNS(NSV, "svg"); gt.setAttribute("class", "pl-trace"); gt.setAttribute("viewBox", `0 0 ${d.w} ${d.h}`); gt.setAttribute("width", d.w); gt.setAttribute("height", d.h); monde.appendChild(gt);
   const rectP = el("div", { class: "pl-rect", hidden: true }, monde);
   dessinerTrace(gt, p, p.trace);
-  // Appels à l'aide (p.appels = refs des PNJ alliés qui appellent) : le son suit les couloirs, du PNJ jusqu'au groupe.
-  // Côté joueurs, on ne voit que la fin du trajet, près du groupe (assez pour choisir le bon couloir), et l'appel s'arrête dès qu'un personnage voit le PNJ.
+  // Appels à l'aide (p.appels = refs des PNJ alliés qui appellent) : des vagues de son sortent de l'obscurité,
+  // à l'entrée du couloir qui mène au PNJ (par les couloirs), tournées vers le groupe. Rien n'est montré au-delà.
+  // L'appel s'arrête dès qu'un personnage voit le PNJ.
   if ((p.appels || []).length) {
     const sv = document.createElementNS(NSV, "svg"); sv.setAttribute("class", "pl-appels"); sv.setAttribute("viewBox", `0 0 ${d.w} ${d.h}`); sv.setAttribute("width", d.w); sv.setAttribute("height", d.h); monde.appendChild(sv);
-    const V = p.vision ? visionPl(p) : null, cs = T.combattants || [], pas = pasCase(p);
+    const V = p.vision ? visionPl(p) : null, cs = T.combattants || [], pas = pasCase(p), faits = new Set();
     const pjs = cs.filter(k => k.camp === "pj" && p.jetons[k.id]).map(k => p.jetons[k.id]);
     cs.filter(k => (p.appels || []).includes(k.ref) && p.jetons[k.id]).forEach(k => {
-      const j0 = p.jetons[k.id]; if (!mj && V && V.vis.has(j0.x + ":" + j0.y)) return;
-      const ch = cheminSon(p, j0, pjs); if (!ch || ch.length < 2) return;
-      const L = mj ? ch.length : Math.min(ch.length, 22), bout = ch.slice(0, L); // du groupe vers le PNJ
-      const pts = bout.map(c => centreCase(p, c.x, c.y));
-      // tronçons de plus en plus pâles en s'éloignant du groupe
-      const T2 = 4;
-      for (let a = 0; a < pts.length - 1; a += T2) {
-        const seg = pts.slice(a, Math.min(pts.length, a + T2 + 1)); if (seg.length < 2) break;
-        let dd = "M" + seg[0].x.toFixed(1) + " " + seg[0].y.toFixed(1); for (let m = 1; m < seg.length; m++) dd += "L" + seg[m].x.toFixed(1) + " " + seg[m].y.toFixed(1);
-        const op = Math.max(mj ? .35 : .08, .95 - (a / Math.max(1, L)) * (mj ? .6 : 1.05));
-        const pa3 = document.createElementNS(NSV, "path"); pa3.setAttribute("d", dd); pa3.setAttribute("fill", "none"); pa3.setAttribute("stroke", "rgba(185,220,255,1)"); pa3.setAttribute("stroke-opacity", op.toFixed(2));
-        pa3.setAttribute("stroke-width", Math.max(2.5, pas * .42)); pa3.setAttribute("stroke-linecap", "round"); pa3.setAttribute("stroke-linejoin", "round");
-        const tir = pas * .55, vide = pas * 1.25; pa3.setAttribute("stroke-dasharray", tir.toFixed(1) + " " + vide.toFixed(1));
-        // les traits avancent vers le groupe (début du chemin)
-        const an = document.createElementNS(NSV, "animate"); an.setAttribute("attributeName", "stroke-dashoffset"); an.setAttribute("from", "0"); an.setAttribute("to", (tir + vide).toFixed(1)); an.setAttribute("dur", ".9s"); an.setAttribute("repeatCount", "indefinite"); pa3.appendChild(an);
-        sv.appendChild(pa3);
+      const j0 = p.jetons[k.id]; if (V && V.vis.has(j0.x + ":" + j0.y)) return;
+      const ch = cheminSon(p, j0, pjs); if (!ch || ch.length < 3) return;
+      // première case du trajet qui est dans le noir (pour les joueurs)
+      let b = V ? ch.findIndex(c => !V.vis.has(c.x + ":" + c.y)) : Math.min(5, ch.length - 1); if (b < 1) b = 1;
+      const cle = ch[b].x + ":" + ch[b].y; if (faits.has(cle)) return; faits.add(cle);
+      const bord = centreCase(p, ch[b - 1].x, ch[b - 1].y), fond = centreCase(p, ch[Math.min(ch.length - 1, b + 2)].x, ch[Math.min(ch.length - 1, b + 2)].y);
+      // centre des vagues : un peu dans le noir ; elles s'ouvrent vers le groupe
+      const ang = Math.atan2(bord.y - fond.y, bord.x - fond.x), ouv = 0.85;
+      const arc = r => { const a1 = ang - ouv, a2 = ang + ouv; return `M${(fond.x + r * Math.cos(a1)).toFixed(1)} ${(fond.y + r * Math.sin(a1)).toFixed(1)}A${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${(fond.x + r * Math.cos(a2)).toFixed(1)} ${(fond.y + r * Math.sin(a2)).toFixed(1)}`; };
+      const rs = [0.6, 1.2, 1.8, 2.4, 3.0, 3.6, 4.2].map(m => m * pas), dur = 1.8;
+      for (let n2 = 0; n2 < 3; n2++) {
+        const a3 = document.createElementNS(NSV, "path"); a3.setAttribute("d", arc(rs[0])); a3.setAttribute("fill", "none"); a3.setAttribute("stroke", "rgba(190,222,255,1)"); a3.setAttribute("stroke-width", Math.max(2, pas * .3)); a3.setAttribute("stroke-linecap", "round"); a3.setAttribute("opacity", "0");
+        const an = document.createElementNS(NSV, "animate"); an.setAttribute("attributeName", "d"); an.setAttribute("values", rs.map(arc).join(";")); an.setAttribute("dur", dur + "s"); an.setAttribute("begin", (n2 * dur / 3).toFixed(2) + "s"); an.setAttribute("repeatCount", "indefinite"); a3.appendChild(an);
+        const ao = document.createElementNS(NSV, "animate"); ao.setAttribute("attributeName", "opacity"); ao.setAttribute("values", "0;.95;.7;0"); ao.setAttribute("keyTimes", "0;.15;.6;1"); ao.setAttribute("dur", dur + "s"); ao.setAttribute("begin", (n2 * dur / 3).toFixed(2) + "s"); ao.setAttribute("repeatCount", "indefinite"); a3.appendChild(ao);
+        sv.appendChild(a3);
       }
     });
   }
