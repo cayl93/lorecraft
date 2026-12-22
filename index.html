@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=39"></script>
+<script src="blobs/index.js?v=40"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -479,6 +479,8 @@ body.mode-tel #joueurs { padding: 0 0 76px; display: block; }
 .jeton.choisi span { outline: 3px dashed #fff; }
 .jeton.hors { opacity: .45; }
 .jeton.cache span { border-style: dashed; opacity: .7; }
+.jeton.petit { padding: 0; }
+.jeton.petit span { border-width: 1px; font-size: 8px; }
 .jeton span img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; pointer-events: none; }
 .jeton.avec-image span { padding: 0; overflow: hidden; border-width: 3px; border-color: #ff6f91; background: #0e1122; }
 .jeton.avec-image.camp-pj span { border-color: var(--luno); }
@@ -5296,7 +5298,9 @@ function plateauScene(parent, mj, cleVue) {
   jetonsPl(mj).forEach(j => {
     if (!mj && p.vision) { const V = visionPl(p); if (j.camp !== "pj" && !(V && V.vis.has(j.x + ":" + j.y))) return; }
     else if (!mj && p.brouillard && !rev.has(j.x + ":" + j.y)) return;
-    const t = el("div", { class: `jeton camp-${j.camp || "libre"}${j.actif ? " actif" : ""}${j.hors ? " hors" : ""}${j.cache ? " cache" : ""}${choixPl === j.id ? " choisi" : ""}`, style: `left:${centreCase(p, j.x, j.y).x - tailleJeton(p) / 2}px;top:${centreCase(p, j.x, j.y).y - tailleJeton(p) / 2}px;width:${tailleJeton(p)}px;height:${tailleJeton(p)}px;${j.couleur ? "--jc:" + j.couleur : ""}`, title: j.nom, "data-id": j.id }, calque);
+    // Sur une carte à petites cases (le dédale : 13 px), le jeton garde au moins 22 px pour qu'on reconnaisse le portrait.
+    const tj = Math.max(tailleJeton(p), 22), cj = centreCase(p, j.x, j.y);
+    const t = el("div", { class: `jeton camp-${j.camp || "libre"}${j.actif ? " actif" : ""}${j.hors ? " hors" : ""}${j.cache ? " cache" : ""}${choixPl === j.id ? " choisi" : ""}${tailleJeton(p) < 30 ? " petit" : ""}`, style: `left:${cj.x - tj / 2}px;top:${cj.y - tj / 2}px;width:${tj}px;height:${tj}px;${j.couleur ? "--jc:" + j.couleur : ""}`, title: j.nom, "data-id": j.id }, calque);
     const sp = el("span", { text: j.img ? "" : initiales(j.nom) }, t);
     if (j.img) { t.classList.add("avec-image"); el("img", { src: urlImage(j.img), alt: "", draggable: "false" }, sp); }
     if (tailleJeton(p) >= 40) el("small", { text: j.nom }, t);
