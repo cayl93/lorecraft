@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lorecraft">
-<script src="blobs/index.js?v=33"></script>
+<script src="blobs/index.js?v=34"></script>
 <script src="lorecraft-ui.js"></script>
 <script src="lorecraft-supabase.js"></script>
 <script src="lorecraft-srd.js"></script>
@@ -247,6 +247,9 @@ nav.sous-onglets { margin-left: 0; background: none; border: 0; border-bottom: 1
 .combattant.actif { border-color: var(--suno); box-shadow: 0 0 0 1px var(--suno); }
 .combattant.camp-pj { border-left: 3px solid var(--luno); }
 .combattant.camp-ennemi { border-left: 3px solid #ff6f91; }
+.combattant.camp-allie { border-left: 3px solid #9ccc65; }
+.jeton.camp-allie span { background: #9ccc65; } .jeton.avec-image.camp-allie span { border-color: #9ccc65; }
+.pl-reserve .camp-allie { border-color: #9ccc65; }
 .combattant.camp-allie { border-left: 3px solid #9ccc65; }
 .combattant.hors { opacity: .5; }
 .combattant .init { width: 56px; text-align: center; font: 18px var(--display); padding: 4px; }
@@ -1059,7 +1062,7 @@ const DICT_EN = {
 "Tout révéler": "Reveal all", "Tout masquer": "Hide all", "À placer (touche un nom, puis une case) :": "To place (tap a name, then a square):", "Tous les combattants sont sur le plateau.": "All combatants are on the map.", "Lance une rencontre ou ajoute des combattants dans ▶ Table.": "Run an encounter or add combatants in ▶ Table.",
 "+ Jeton libre": "+ Free token", "Nom du jeton": "Token name", "Retirer du plateau": "Remove from map", "Vider le plateau": "Clear the map",
 "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; molette ou pincement pour zoomer. Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈).": "Drag a token to move it; drag the map to pan; scroll or pinch to zoom. With fog on, paint squares to reveal or hide. Players see neither hidden squares nor hidden combatants (🙈).",
-"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "⚔ Masquer le suivi": "⚔ Hide combat tracker", "🟫 Sol": "🟫 Floor", "🪨 Roche": "🪨 Rock", "💡 Lumière": "💡 Light", "🌑 Ombre et lumière": "🌑 Light and shadow", "🌑 Ombre et lumière : activée": "🌑 Light and shadow: on", "Oublier l'exploration": "Forget exploration", "Vision dans le noir (pieds) :": "Darkvision (feet):", "Portée de la lumière": "Light range", "Touche une case pour poser ou retirer une lumière.": "Tap a cell to place or remove a light.", "Peins les cases où l'on peut marcher et voir.": "Paint walkable, see-through cells.", "Peins la roche : elle bloque la vue (en rouge pour toi).": "Paint rock: it blocks sight (red for you).", "Cette scène n'a pas de carte de combat liée : la télé garde l'image de la scène.": "This scene has no linked battle map: the TV keeps the scene image.", "Retire les ennemis, efface la mesure et remet la télé sur l'image de la scène": "Removes enemies, clears the measurement and puts the TV back on the scene image", "Tous les combattants sont sur le plateau (touche un nom pour le déplacer) :": "Everyone is on the board (tap a name to move it):", "⚔ Suivre le combat": "⚔ Track the combat", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
+"Image du plateau (plan de donjon, carte de combat). Sans image : grille vierge.": "Map image (dungeon plan, battle map). No image: blank grid.", "Forme des cases": "Cell shape", "Carrés": "Squares", "Hexagones": "Hexagons", "Largeur d'un hexagone (px)": "Hexagon width (px)", "Hauteur d'un hexagone (px)": "Hexagon height (px)", "⚔ Masquer le suivi": "⚔ Hide combat tracker", "📌 Placement de départ": "📌 Starting positions", "Placement de départ enregistré : la carte et ces jetons apparaîtront dès l'arrivée dans la scène": "Starting positions saved: the map and these tokens will appear on entering the scene", "🟫 Sol": "🟫 Floor", "🪨 Roche": "🪨 Rock", "💡 Lumière": "💡 Light", "🌑 Ombre et lumière": "🌑 Light and shadow", "🌑 Ombre et lumière : activée": "🌑 Light and shadow: on", "Oublier l'exploration": "Forget exploration", "Vision dans le noir (pieds) :": "Darkvision (feet):", "Portée de la lumière": "Light range", "Touche une case pour poser ou retirer une lumière.": "Tap a cell to place or remove a light.", "Peins les cases où l'on peut marcher et voir.": "Paint walkable, see-through cells.", "Peins la roche : elle bloque la vue (en rouge pour toi).": "Paint rock: it blocks sight (red for you).", "Cette scène n'a pas de carte de combat liée : la télé garde l'image de la scène.": "This scene has no linked battle map: the TV keeps the scene image.", "Retire les ennemis, efface la mesure et remet la télé sur l'image de la scène": "Removes enemies, clears the measurement and puts the TV back on the scene image", "Tous les combattants sont sur le plateau (touche un nom pour le déplacer) :": "Everyone is on the board (tap a name to move it):", "⚔ Suivre le combat": "⚔ Track the combat", "Couture : colonne où le décalage s'inverse": "Seam: column where the offset flips", "Couture : rangée où le décalage s'inverse": "Seam: row where the offset flips", "Orientation des hexagones": "Hexagon orientation", "Pointe en haut ⬡": "Pointy top ⬡", "À plat ⬢ (côté plat en haut)": "Flat top ⬢", "Pour une image qui a déjà une grille dessinée : choisis d'abord l'orientation des hexagones (pointe en haut ou à plat), affiche la grille de l'app, puis ajuste la largeur, la hauteur et le décalage jusqu'à ce que les lignes se superposent. Tu peux ensuite masquer la grille de l'app.": "For an image that already has a grid: first pick the hexagon orientation (pointy or flat top), show the app grid, then adjust width, height and offset until the lines match. You can then hide the app grid.", "Image du plateau enregistrée": "Map image saved", "Taille d'une case (px)": "Square size (px)", "Décalage horizontal": "Horizontal offset", "Décalage vertical": "Vertical offset", "Colonnes": "Columns", "Lignes": "Rows",
 "Pour une image qui a déjà une grille dessinée, ajuste la taille des cases et le décalage jusqu'à ce que les lignes se superposent.": "For an image with a drawn grid, adjust square size and offset until the lines match.",
 "Ambiance sonore": "Ambient sound", "Des sons d'ambiance créés directement par l'application, sans fichier : ils jouent sur cet appareil et continuent quand tu changes d'onglet. Mélange-les et règle chaque volume.": "Ambient sounds generated by the app itself, without files: they play on this device and keep going when you switch tabs. Mix them and set each volume.",
 "Volume général": "Master volume", "■ Tout arrêter": "■ Stop all", "🔊 Arrêter l'ambiance": "🔊 Stop ambience", "Village dans la brume": "Village in the fog", "Taverne au coin du feu": "Tavern by the fire", "Crypte": "Crypt", "Tempête en mer": "Storm at sea", "Nuit en forêt": "Night in the forest",
@@ -3893,31 +3896,45 @@ function finCombat() {
   if (PL.visible || PL.trace) ecrirePl({ ...PL, visible: false, trace: null });
   ecrireT({ ...T, combattants: cs.filter(k => k.camp !== "ennemi" && k.camp !== "repaire").map(k => ({ ...k, init: null })), round: 1, actif: null, tele: teleAuto(T.tele), journal: noter(`Fin du combat (${T.round || 1} rounds)`) });
 }
+// Placement de départ d'une carte : depart = { ref: [{ x, y }, …] } (une position par exemplaire).
+function avecDepart(pl, cs) {
+  const dep = pl.depart || {}; if (!Object.keys(dep).length) return pl;
+  const jetons = { ...pl.jetons }, vus = {}; let change = false;
+  (cs || []).forEach(k => { const l = dep[k.ref]; const n = vus[k.ref] = (vus[k.ref] || 0) + 1; if (!l || jetons[k.id]) return; const pos = l[(n - 1) % l.length]; if (pos) { jetons[k.id] = { x: pos.x, y: pos.y }; change = true; } });
+  return change ? { ...pl, jetons } : pl;
+}
+// Les PNJ du placement de départ qui ne sont pas encore à la table y entrent (camp : alliés).
+function pnjsDuDepart(ca) { const cs = T.combattants || []; return ((ca && ca.arrivee) || []).filter(ref => EL[ref] && EL[ref].type === "pnj" && !cs.some(k => k.ref === ref)).map(ref => ({ ...combattantDe(EL[ref], 0), camp: "allie" })); }
 function lancer(r) {
   const nv = [];
   (r.creatures || []).forEach(x => { const p = EL[x.pnj]; if (!p) return; const n = Math.max(1, +x.nb || 1); for (let i = 1; i <= n; i++) nv.push(combattantDe(p, n > 1 ? i : 0)); });
   const gardes = (T.combattants || []).filter(k => k.camp !== "ennemi");
   const cs = trier([...gardes, ...pjManquants(), ...nv]);
   carteDuCombat(r);
+  if (PL.depart && Object.keys(PL.depart).length) { const p2 = avecExploration(avecDepart(PL, cs)); if (p2 !== PL) ecrirePl(p2); }
   ecrireT({ ...T, combattants: cs, round: 1, actif: cs[0] ? cs[0].id : null, tele: teleAuto(T.tele), journal: noter("Combat : " + r.titre) });
 }
 function jouerScene(id) {
   const s = EL[id], enCombat = !!T.actif;
   if (s && s.carte) chargerCarte(s.carte, enCombat && memeCarte(s.carte, PL) && PL.visible);
-  // Hors combat, la carte retourne en coulisse et la mesure s'efface.
-  if (s && !enCombat && (PL.visible || PL.trace)) ecrirePl({ ...PL, visible: false, trace: null });
+  // Hors combat, la carte retourne en coulisse et la mesure s'efface… sauf si la scène demande de la montrer dès l'arrivée.
+  const montrerArrivee = !!(s && s.carte && s.carte.montrer && !enCombat);
+  if (s && !enCombat && !montrerArrivee && (PL.visible || PL.trace)) ecrirePl({ ...PL, visible: false, trace: null });
+  let csArrivee = null;
+  if (montrerArrivee) { const ajout = [...pjManquants(), ...pnjsDuDepart(s.carte)]; csArrivee = ajout.length ? trier([...(T.combattants || []), ...ajout]) : (T.combattants || []); ecrirePl(avecExploration(avecDepart({ ...PL, visible: true, trace: null }, csArrivee))); }
   // Hors combat, la télé passe à l'image de la nouvelle scène.
-  const tele = enCombat ? T.tele : (s && s.image ? "auto" : T.tele), affiche = !enCombat && s && s.image ? { titre: "", texte: "", image: s.image } : T.affiche;
+  const tele = enCombat ? T.tele : (montrerArrivee || (s && s.image) ? "auto" : T.tele), affiche = !enCombat && s && s.image ? { titre: "", texte: "", image: s.image } : T.affiche;
   let mu = T.musique || null;
   if (s && s.musique === "__stop") mu = mu ? { ...mu, joue: false } : null;
   else if (s && s.musique && EL[s.musique]) mu = { id: s.musique, joue: true, vol: (T.musique && T.musique.vol) ?? .6 };
-  ecrireT({ ...T, scene: id || "", musique: mu, tele: tele === "auto" ? teleAuto(T.tele) : tele, affiche, journal: s ? noter("Scène : " + s.titre) : T.journal });
+  ecrireT({ ...T, ...(csArrivee ? { combattants: csArrivee } : {}), scene: id || "", musique: mu, tele: tele === "auto" ? teleAuto(T.tele) : tele, affiche, journal: s ? noter("Scène : " + s.titre) : T.journal });
 }
-const CHAMPS_CARTE = ["image", "w", "h", "case", "caseH", "ox", "oy", "cols", "rows", "hex", "hexPlat", "hexInv", "brouillard", "sansGrille", "vision", "sol", "lumieres"];
-const carteDe = p => Object.fromEntries(CHAMPS_CARTE.map(k => [k, p[k] ?? (["hex", "hexPlat", "brouillard", "sansGrille", "vision"].includes(k) ? false : k === "lumieres" ? [] : "")]));
+const CHAMPS_CARTE = ["image", "w", "h", "case", "caseH", "ox", "oy", "cols", "rows", "hex", "hexPlat", "hexInv", "brouillard", "sansGrille", "vision", "sol", "lumieres", "depart", "montrer", "arrivee"];
+const carteDe = p => Object.fromEntries(CHAMPS_CARTE.map(k => [k, p[k] ?? (["hex", "hexPlat", "brouillard", "sansGrille", "vision", "montrer"].includes(k) ? false : k === "lumieres" ? [] : k === "depart" ? {} : k === "arrivee" ? [] : "")]));
 const memeCarte = (a, b) => !!a && !!b && ["image", "case", "caseH", "ox", "oy", "hex", "hexPlat", "hexInv", "cols", "rows"].every(k => (a[k] ?? "") === (b[k] ?? ""));
 function chargerCarte(ca, montrer) {
   if (!cid || !ca) return;
+  if (!memeCarte(ca, PL) && ca.depart && Object.keys(ca.depart).length) { vuePl = { mj: null, joueurs: null }; choixPl = null; ecrirePl(avecExploration(avecDepart({ ...plVide(), ...ca, jetons: {}, libres: [], reveles: [], trace: null, visible: !!montrer }, T.combattants))); return; }
   if (memeCarte(ca, PL)) { if (montrer && !PL.visible) ecrirePl({ ...PL, visible: true }); return; }
   vuePl = { mj: null, joueurs: null }; choixPl = null;
   ecrirePl({ ...plVide(), ...ca, jetons: {}, libres: [], reveles: [], trace: null, visible: !!montrer }, montrer ? "Carte montrée" : "Carte prête en coulisse");
@@ -5387,7 +5404,8 @@ function blocCarteScene(c) {
   const sc = EL[T.scene], scs = [...elementsDe("scene"), ...elementsDe("rencontre")].filter(x => x.carte);
   const b = el("div", { class: "barre ecriture pl-lien" }, c);
   if (sc) {
-    if (memeCarte(sc.carte, PL)) { el("span", { class: "aide", text: "✓ Carte de la scène « " + sc.titre + " »" }, b); bouton(b, "Mettre à jour", () => lierCarte(sc.id), "btn mini"); bouton(b, "Délier", () => majEl(sc.id, { carte: null }), "btn mini"); }
+    if (memeCarte(sc.carte, PL)) { el("span", { class: "aide", text: "✓ Carte de la scène « " + sc.titre + " »" }, b); bouton(b, "Mettre à jour", () => lierCarte(sc.id), "btn mini");
+      bouton(b, "📌 Placement de départ", () => { const dep = {}; (T.combattants || []).forEach(k => { const j = PL.jetons[k.id]; if (j && k.ref) (dep[k.ref] = dep[k.ref] || []).push({ x: j.x, y: j.y }); }); const arr = [...new Set((T.combattants || []).filter(k => k.camp === "allie" && PL.jetons[k.id]).map(k => k.ref))]; ecrirePl({ ...PL, depart: dep, montrer: true, arrivee: arr }); majEl(sc.id, { carte: { ...carteDe(PL), depart: dep, montrer: true, arrivee: arr } }); etat("Placement de départ enregistré : la carte et ces jetons apparaîtront dès l'arrivée dans la scène"); }, "btn mini").title = "Retient la position actuelle de chaque jeton ; à l'arrivée dans la scène, la carte s'affiche avec tout le monde déjà placé"; bouton(b, "Délier", () => majEl(sc.id, { carte: null }), "btn mini"); }
     else if (PL.image || PL.hex) bouton(b, "🔗 Lier cette carte à la scène « " + sc.titre + " »", () => lierCarte(sc.id), "btn mini").title = "Elle se chargera toute seule quand tu passeras à cette scène";
   } else el("span", { class: "aide", text: "Choisis une scène dans ▶ Table pour lui lier cette carte." }, b);
   if (scs.length) {
