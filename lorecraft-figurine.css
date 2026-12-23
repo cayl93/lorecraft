@@ -1,0 +1,36 @@
+/* Lorecraft : fenêtre « Impression 3D ». */
+.lc-sort.fig3d { width: min(900px, 100%); max-height: 92vh; }
+.fig3d-fond { z-index: 10010; }
+.fig3d h2 { padding-right: 44px; }
+.fig3d-deux { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fig3d-scene { position: sticky; top: 74px; border: 1px solid var(--bord-fort); border-radius: 14px; background: radial-gradient(circle at 50% 35%, #2a3158, #12162b 75%); overflow: hidden; }
+.fig3d-scene canvas { display: block; width: 100%; height: min(52vh, 440px); touch-action: none; cursor: grab; }
+.fig3d-scene canvas:active { cursor: grabbing; }
+.fig3d-scene canvas:focus-visible { outline: 2px solid var(--suno); outline-offset: -3px; }
+.fig3d-info { margin: 0; padding: 8px 12px 0; font-size: 14px; }
+.fig3d-aide { margin: 0; padding: 2px 12px 10px; font-size: 13px; color: var(--brume); }
+.fig3d-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.fig3d-champs .groupe { display: grid; gap: 4px; margin: 0; font-size: 13px; color: var(--brume); min-width: 0; }
+.fig3d-champs select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; color: var(--encre); }
+.fig3d-cases { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 2px 0 10px; }
+.fig3d-cases label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.fig3d-cases input { width: 20px; height: 20px; accent-color: var(--suno); }
+.fig3d-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+.fig3d-actions .btn { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.fig3d-actions .btn.or { color: #1b1606; }
+.fig3d-conseils { margin: 10px 0; border-top: 1px solid var(--bord); padding-top: 10px; }
+.fig3d-conseils summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.fig3d-conseils ul { margin: 4px 0 0; padding-left: 20px; }
+.fig3d-conseils li { margin: 6px 0; }
+.fig3d-avis { border: 1px solid rgba(255, 138, 122, .4); background: rgba(255, 138, 122, .08); border-radius: 12px; padding: 10px 12px; }
+.fig3d-etapes { padding-left: 22px; }
+.fig3d-etapes li { margin: 0 0 14px; }
+.fig3d-etapes li > p { margin: 0 0 8px; }
+.fig3d-etapes textarea { width: 100%; box-sizing: border-box; font-size: 14px; resize: vertical; }
+@media (max-width: 720px) {
+  .fig3d-fond { padding: 8px; }
+  .lc-sort.fig3d { padding: 16px 14px 12px; }
+  .fig3d-deux { grid-template-columns: minmax(0, 1fr); }
+  .fig3d-scene { position: static; }
+  .fig3d-scene canvas { height: 40vh; touch-action: pan-y; }
+}

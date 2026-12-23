@@ -863,6 +863,7 @@
     const tt = e("div", {}, t); e("h2", { text: p.nom }, tt); e("p", { class: "resume", text: `${p.classe || ""} · niveau ${p.niveau || 1}` }, tt);
     const meta = [histDe(F) && "Historique : " + histDe(F).nom, F.lignee, F.taille, F.faction, F.alignement, p.joueur && "Joué par " + p.joueur].filter(Boolean).join(" · ");
     if (meta) e("p", { class: "aide", text: meta }, tt);
+    if (!apercu && window.LC_FIG) LC_FIG.bouton(tt, p, "btn mini");
     if (k && onglet === "sorts") return dessinerSorts(c, F, k, p, ctx);
     if (onglet === "inventaire") return dessinerInventaire(c, F, k, p, ctx);
     if (onglet === "memoire") return dessinerMemoire(c, p, ctx);

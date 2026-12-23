@@ -16,6 +16,7 @@
 <script src="lorecraft-srd.js"></script>
 <link rel="stylesheet" href="lorecraft-ergo.css">
 <link rel="stylesheet" href="lorecraft-ux.css">
+<link rel="stylesheet" href="lorecraft-figurine.css">
 <title>Lorecraft</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1608,6 +1609,7 @@ function pageArticle(id, edition) {
   el("summary", { class: "btn secondaire", "aria-label": "Plus d'actions", title: "Plus d'actions", text: "⋯" }, plus);
   const mp = el("div", { class: "menu-plus-liste" }, plus);
   const bh = el("button", { class: "btn ecriture", text: "Historique" }, mp); bh.onclick = () => pageHistorique(id);
+  if (a.cat === "personnages" && window.LC_FIG) LC_FIG.bouton(mp, a);
   basculeLecteur(mp);
   enrichirArticle(a, p);
   const grille = el("div", { class: "article-grille" }, p);
@@ -3641,6 +3643,10 @@ function liste(c, type) {
       rangee = el("div", { class: "fiche-rangee" }, g);
       setTimeout(() => { const fb = bouton(rangee, "Fiche", () => LC_PERSO.ficheModal(e, CH(`jdr/${hid}/campagnes/${cid}/pj/${e.id}`)), "btn lancer-direct"); fb.title = "Fiche complète créée par le joueur"; fb.setAttribute("aria-label", "Fiche complète de " + nomEl(e)); }, 0);
     }
+    if (type === "pj" && window.LC_FIG) {
+      if (rangee === g) rangee = el("div", { class: "fiche-rangee" }, g);
+      const rg = rangee; setTimeout(() => { const ib = bouton(rg, "🖨", () => LC_FIG.ouvrir(e), "btn lancer-direct"); ib.title = "Impression 3D"; ib.setAttribute("aria-label", "Impression 3D : " + nomEl(e)); }, 0);
+    }
     if (peutEcrire && (type === "scene" || type === "rencontre")) {
       rangee = el("div", { class: "fiche-rangee" }, g);
       setTimeout(() => {
@@ -3727,6 +3733,7 @@ function detail(c, e) {
     if (cid) { const cn = (T.connus || []).includes("p:" + e.id); const bc = bouton(act, cn ? "📖 Découvert par les joueurs ✓" : "📖 Faire découvrir aux joueurs", () => basculerConnu("p:" + e.id), "btn ecriture" + (cn ? " or" : "")); bc.setAttribute("aria-pressed", String(cn)); }
     if (e.public) { el("h3", { text: "Ce que les joueurs savent" }, c); el("div", { class: "corps", html: md(e.public) }, c); }
     if (e.image && cid) bouton(act, "📡 Montrer le portrait", () => { ecrireT({ ...T, affiche: { titre: "", texte: "", image: e.image } }); etat("Portrait montré aux joueurs"); }, "btn");
+    if (window.LC_FIG) LC_FIG.bouton(act, e);
     bouton(act, "+ Ajouter à la table", () => {
       const cs = trier([...(T.combattants || []), combattantDe(e, 0)]);
       ecrireT({ ...T, combattants: cs, actif: T.actif || cs[0].id }); etat(e.nom + " ajouté à la table");
@@ -7185,6 +7192,8 @@ if (db) pret();
 <script src="lorecraft-perso.js"></script>
 <script src="lorecraft-seance.js"></script>
 <script src="lorecraft-salle.js"></script>
+<script src="lorecraft-3d-moteur.js"></script>
+<script src="lorecraft-figurine.js"></script>
 <script src="lorecraft-ergo.js"></script>
 <script src="lorecraft-menu.js"></script>
 <script src="lorecraft-ux.js"></script>
