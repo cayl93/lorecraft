@@ -11,7 +11,7 @@
   const M3 = () => window.LC_3D;
   const PLATEAU = 256;                                         // Bambu Lab A1 : 256 × 256 × 256 mm
   const PLA = 1.24;                                            // g/cm³
-  const LIEN_IA = "https://makerworld.com/makerlab/imageto3d";
+  const LIEN_IA = "https://makerworld.com/makerlab/aimia/landingPage";
   const sans = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const nomFichier = t => sans(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "personnage";
   const nb = (v, d = 0) => v.toLocaleString("fr-CA", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -268,7 +268,7 @@
       e("textarea", { readonly: true, rows: 6, "aria-label": "Invite pour Gemini", "data-brut": "" }, l1).value = invite; const r1 = e("div", { class: "fig3d-actions" }, l1);
       btn(r1, "Copier l'invite pour Gemini", async () => { try { await navigator.clipboard.writeText(invite); st.textContent = "Invite copiée."; } catch (er) { const ta = l1.querySelector("textarea"); ta.focus(); ta.select(); st.textContent = "Copie l'invite sélectionnée."; } }, "btn or");
       if (p.image) btn(r1, "Télécharger le portrait", async () => { try { const { blob } = await chargerImage(p.image); await enregistrer(`portrait-${nomFichier(nom)}.${/png/.test(blob.type) ? "png" : /webp/.test(blob.type) ? "webp" : "jpg"}`, blob, blob.type); st.textContent = "Portrait enregistré."; } catch (er) { st.textContent = "Image inaccessible pour l'instant."; } }, "btn");
-      const l2 = li("Dépose l'image de Gemini dans « Image to 3D » de MakerLab. Il faut un compte MakerWorld ; après les essais gratuits, chaque génération coûte des crédits (le prix est affiché avant de lancer).");
+      const l2 = li("Dépose l'image de Gemini dans Aimia, le studio IA de MakerLab. Il faut un compte MakerWorld ; après les essais gratuits, chaque génération coûte des crédits (le prix est affiché avant de lancer).");
       e("a", { class: "btn", href: LIEN_IA, target: "_blank", rel: "noopener", text: "Ouvrir MakerLab" }, e("div", { class: "fig3d-actions" }, l2));
       li("Exporte en 3MF ou en STL, ouvre le fichier dans Bambu Studio et active les supports arborescents.");
       c.appendChild(st);
