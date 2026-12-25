@@ -352,6 +352,18 @@ li.resolu { opacity: .6; }
 .couleurs-dessin { gap: 6px; }
 .mj-outils-carte { margin: 0 0 6px; flex-wrap: wrap; gap: 6px; }
 .mj-outils-carte .puce { padding: 3px 10px; }
+.jeton-dist { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, 25%); z-index: 4; padding: .05em .45em; border-radius: 99px; background: rgba(8,10,24,.92); color: #ffd54f; border: 1px solid #ffd54f; font: 700 14px/1.35 system-ui, sans-serif; font-style: normal; white-space: nowrap; pointer-events: none; }
+.puce.effet { border-color: #b388ff; } .puce.effet.bientot { border-color: var(--alerte); } .puce.effet-conc { border-color: var(--suno); color: var(--suno); }
+.rappels-tour { border: 1px solid var(--suno); border-left-width: 4px; border-radius: 12px; padding: 8px 12px; margin: 8px 0 12px; background: var(--voile2); }
+.rappels-tour p { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bascule-camp { margin-left: 8px; } .bascule-camp.camp-allie, .btn.ajout-allie { border-color: #9ccc65; } .bascule-camp.camp-ennemi, .btn.ajout-ennemi { border-color: var(--alerte); }
+.barre-coulisse { margin: 8px 0; }
+.effet-fenetre .puce { opacity: 1; color: inherit; border: 1px solid var(--bord-fort); } .effet-fenetre .puce[aria-pressed="true"] { background: var(--suno); border-color: var(--suno); color: #14162b; }
+.coulisse { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; border: 1px solid var(--suno); border-radius: 12px; padding: 8px 12px; margin: 0 0 8px; background: var(--voile2); font-weight: 600; }
+.effet-fenetre .champ { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; } .effet-fenetre .champ input, .effet-fenetre .champ select { width: 100%; box-sizing: border-box; }
+.effet-fenetre .puces { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .effet-info { min-height: 1.4em; margin: 0; } .effet-lab { font-weight: 600; }
+.effet-rangee { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; } .effet-case { display: block; margin: 6px 0 10px; }
+.effet-bas { position: sticky; bottom: -14px; background: var(--voile2); padding: 10px 0; margin: 12px 0 0; }
 .pl-trace { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 3; }
 .pl-trace .tr-case { fill: rgba(255, 140, 60, .32); stroke: none; }
 .pl-trace .tr-forme { fill: none; stroke: #ffb347; stroke-width: 3; stroke-dasharray: 10 6; }
@@ -3734,10 +3746,10 @@ function detail(c, e) {
     if (e.public) { el("h3", { text: "Ce que les joueurs savent" }, c); el("div", { class: "corps", html: md(e.public) }, c); }
     if (e.image && cid) bouton(act, "📡 Montrer le portrait", () => { ecrireT({ ...T, affiche: { titre: "", texte: "", image: e.image } }); etat("Portrait montré aux joueurs"); }, "btn");
     if (window.LC_FIG) LC_FIG.bouton(act, e);
-    bouton(act, "+ Ajouter à la table", () => {
-      const cs = trier([...(T.combattants || []), combattantDe(e, 0)]);
+    [["allie", "+ Allié à la table"], ["ennemi", "+ Ennemi à la table"]].forEach(([cp, t]) => bouton(act, t, () => {
+      const cs = trier([...(T.combattants || []), { ...combattantDe(e, 0), camp: cp }]);
       ecrireT({ ...T, combattants: cs, actif: T.actif || cs[0].id }); etat(e.nom + " ajouté à la table");
-    }, "btn ecriture");
+    }, "btn ecriture"));
   }
   if (e.type === "rencontre") {
     el("h1", { text: e.titre }, c);
@@ -3922,7 +3934,7 @@ function nomCourtTele(n) { n = String(n || ""); const m = n.match(/^(\S+).*?\s(\
 function finCombat() {
   const cs = T.combattants || [];
   if (PL.visible || PL.trace) ecrirePl({ ...PL, visible: false, trace: null });
-  ecrireT({ ...T, combattants: cs.filter(k => k.camp !== "ennemi" && k.camp !== "repaire").map(k => ({ ...k, init: null })), round: 1, actif: null, tele: teleAuto(T.tele), journal: noter(`Fin du combat (${T.round || 1} rounds)`) });
+  ecrireT({ ...T, combattants: sansOrphelins(cs.filter(k => k.camp !== "ennemi" && k.camp !== "repaire")).map(k => ({ ...k, init: null })), round: 1, actif: null, tele: teleAuto(T.tele), journal: noter(`Fin du combat (${T.round || 1} rounds)`) });
 }
 // Placement de départ d'une carte : depart = { ref: [{ x, y }, …] } (une position par exemplaire).
 function avecDepart(pl, cs, forcer) {
@@ -3941,7 +3953,7 @@ function lancer(r) {
   (r.creatures || []).forEach(x => { if (EL[x.pnj]) total[x.pnj] = (total[x.pnj] || 0) + Math.max(1, +x.nb || 1); });
   (r.creatures || []).forEach(x => { const p = EL[x.pnj]; if (!p) return; const n = Math.max(1, +x.nb || 1); for (let i = 1; i <= n; i++) { const no = vus[x.pnj] = (vus[x.pnj] || 0) + 1; const k = combattantDe(p, total[x.pnj] > 1 ? no : 0); if (x.cache) k.cache = true; nv.push(k); } });
   const gardes = (T.combattants || []).filter(k => k.camp !== "ennemi");
-  const cs = trier([...gardes, ...pjManquants(), ...nv]);
+  const cs = trier(sansOrphelins([...gardes, ...pjManquants(), ...nv]));
   carteDuCombat(r);
   if (PL.depart && Object.keys(PL.depart).length) { const p2 = avecExploration(avecDepart(PL, cs)); if (p2 !== PL) ecrirePl(p2); }
   ecrireT({ ...T, combattants: cs, round: 1, actif: cs[0] ? cs[0].id : null, tele: teleAuto(T.tele), journal: noter("Combat : " + r.titre) });
@@ -3992,6 +4004,7 @@ function suivrePartie() {
   }, () => {});
 }
 let TEL_ONGLET = "scene", TEL_PJ = lire("lorecraft-tel-pj", ""), TEL_DES = [], TEL_MODE = "normal", TEL_TOUR = "";
+const etatsEtEffets = k => [...(k.etats || []), ...(k.effets || []).map(f => f.nom + (f.reste != null ? " (" + f.reste + ")" : ""))].join(" · ");
 function vueTel(r) {
   suivrePartie();
   const h = hist(), k = camp();
@@ -4050,7 +4063,7 @@ function vueTel(r) {
       el("span", { class: "tel-pv", text: `${moi.pv}${moi.pvMax ? " / " + moi.pvMax : ""} PV` }, f);
       el("i", { style: `width:${pc}%;background:${pc > 50 ? "#9ccc65" : pc > 25 ? "var(--suno)" : "var(--alerte)"}` }, el("div", { class: "jauge" }, f));
       if (moi.ca) el("span", { class: "aide", text: "CA " + moi.ca }, f);
-      if ((moi.etats || []).length) el("span", { class: "vj-etats", text: moi.etats.join(" · ") }, f);
+      if (etatsEtEffets(moi)) el("span", { class: "vj-etats", text: etatsEtEffets(moi) }, f);
       if (moi.pvMax && moi.pv <= 0) el("p", { class: "tel-mort", text: `Jets contre la mort : ${"✔".repeat(moi.ms || 0)}${"○".repeat(3 - (moi.ms || 0))}  ${"✖".repeat(moi.me || 0)}${"○".repeat(3 - (moi.me || 0))}` }, f);
     } else if (TEL_PJ) el("p", { class: "aide", text: "Ton personnage n'est pas encore à la table." }, corps);
     else el("p", { class: "aide", text: "Choisis ton personnage en haut pour suivre tes PV." }, corps);
@@ -4063,7 +4076,7 @@ function vueTel(r) {
         avatar(li, c, "av-tel");
         el("span", { class: "vj-nom", text: c.nom }, li);
         if (c.pvMax && c.camp !== "repaire") { if (c.camp === "pj") el("span", { class: "vj-pv", text: `${c.pv}/${c.pvMax}` }, li); else { const [t, col] = SANTE(c.pv / c.pvMax * 100); el("span", { class: "vj-sante", text: t, style: `color:${col};border-color:${col}` }, li); } }
-        if ((c.etats || []).length) el("span", { class: "vj-etats", text: c.etats.join(" · ") }, li);
+        if (etatsEtEffets(c)) el("span", { class: "vj-etats", text: etatsEtEffets(c) }, li);
       });
     }
   }
@@ -4095,20 +4108,175 @@ function vueTel(r) {
   });
 }
 function annulerT() { if (!HIST_T.length) { etat("Rien à annuler."); return; } const prev = HIST_T.pop(); ANNULE_T = true; ecrireT(prev); etat("Action annulée"); }
-function majC(id, patch, retrier) { let cs = T.combattants.map(k => k.id === id ? { ...k, ...patch } : k); if (retrier) cs = trier(cs); ecrireT({ ...T, combattants: cs }); }
+function majC(id, patch, retrier) {
+  const avant = T.combattants.find(k => k.id === id);
+  let cs = T.combattants.map(k => k.id === id ? { ...k, ...patch } : k); if (retrier) cs = trier(cs);
+  // Dégâts reçus par quelqu'un qui se concentre : rappel du jet, ou fin automatique à 0 PV.
+  const perdu = avant && patch.pv !== undefined ? avant.pv - patch.pv : 0, conc = perdu > 0 ? concentrationDe(cs, id) : "";
+  if (conc && patch.pv <= 0) cs = finConcentration(cs, id);
+  ecrireT({ ...T, combattants: cs });
+  if (conc && patch.pv <= 0) LC_UI.toast(`${avant.nom} est à 0 PV : concentration perdue (${conc})`);
+  else if (conc) LC_UI.toast(`${avant.nom} se concentre sur ${conc} : CON save DC ${Math.min(30, Math.max(10, Math.floor(perdu / 2)))}`, { action: "Ratée", duree: 15000, onAction: () => { ecrireT({ ...T, combattants: finConcentration(T.combattants || [], id) }); etat(`Concentration perdue : ${conc}`); } });
+}
+
+// ---------- effets actifs (sorts, bottes, malédictions) ----------
+// k.effets = [{ id, nom, de, conc, reste, quand, debut, sauve, vu, rate }]
+// de : qui l'a lancé · reste : rounds qui restent (null = sans limite) · quand : décompte au « debut » ou à la « fin » du tour du lanceur
+// debut : rappel au début du tour de la cible · sauve : jet à faire à la fin du tour de la cible.
+const EFFETS = [
+  { nom: "Bless", info: "+1d4 aux attaques et aux sauvegardes", conc: true, rounds: 10 },
+  { nom: "Bane", info: "−1d4 aux attaques et aux sauvegardes", conc: true, rounds: 10 },
+  { nom: "Hunter's Mark", info: "+1d6 force par attaque du lanceur", conc: true },
+  { nom: "Hex", info: "+1d6 necrotic par attaque du lanceur", conc: true },
+  { nom: "Vex", info: "avantage à la prochaine attaque du lanceur", rounds: 1, quand: "fin" },
+  { nom: "Guiding Bolt", info: "avantage à la prochaine attaque reçue", rounds: 1, quand: "fin" },
+  { nom: "Faerie Fire", info: "avantage aux attaques reçues", conc: true, rounds: 10 },
+  { nom: "Shield of Faith", info: "+2 CA", conc: true, rounds: 100 },
+  { nom: "Shield", info: "+5 CA", rounds: 1 },
+  { nom: "Blur", info: "désavantage aux attaques reçues", conc: true, rounds: 10 },
+  { nom: "Haste", info: "vitesse doublée, +2 CA, une action de plus", conc: true, rounds: 10 },
+  { nom: "Longstrider", info: "+10 ft de vitesse" },
+  { nom: "Jump", info: "saut de 30 ft pour 10 ft de déplacement", rounds: 10 },
+  { nom: "Hold Person", info: "paralysé", conc: true, rounds: 10, sauve: "WIS save" },
+  { nom: "Ensnaring Strike", info: "entravé", conc: true, rounds: 10, debut: "1d6 piercing" },
+  { nom: "Ebon Might", info: "+1d4 force par attaque", rounds: 1, quand: "fin" },
+  { nom: "Word of Pain", info: "malédiction", rounds: 10, debut: "1d10 psychic", sauve: "WIS save" }
+];
+const nomC = id => ((T.combattants || []).find(k => k.id === id) || {}).nom || "";
+const concentrationDe = (cs, id) => [...new Set(cs.flatMap(k => (k.effets || []).filter(f => f.conc && f.de === id).map(f => f.nom)))].join(", ");
+const finConcentration = (cs, id) => cs.map(k => (k.effets || []).some(f => f.conc && f.de === id) ? { ...k, effets: k.effets.filter(f => !(f.conc && f.de === id)) } : k);
+// Quand le lanceur quitte la table, ses effets de concentration s'arrêtent.
+const sansOrphelins = cs => cs.map(k => (k.effets || []).some(f => f.conc && f.de && !cs.some(z => z.id === f.de)) ? { ...k, effets: k.effets.filter(f => !(f.conc && f.de && !cs.some(z => z.id === f.de))) } : k);
+function decompter(cs, passages) {
+  const finis = [];
+  passages.forEach(([id, quand, cle]) => {
+    cs = cs.map(k => !(k.effets || []).length ? k : { ...k, effets: k.effets.map(f => {
+      const qui = f.de && cs.some(z => z.id === f.de) ? f.de : k.id;
+      return qui !== id || (f.quand || "debut") !== quand || f.reste == null || f.vu === cle ? f : { ...f, reste: f.reste - 1, vu: cle };
+    }).filter(f => { if (f.reste === 0) finis.push(`${f.nom} (${k.nom})`); return f.reste !== 0; }) });
+  });
+  return { cs, finis };
+}
+const cleTourT = () => `${T.round || 1}:${T.actif}`;
+const jetsDus = k => k && !(k.pvMax && k.pv <= 0) ? (k.effets || []).filter(f => f.sauve && f.rate !== cleTourT()) : [];
+let SAUVE_IGNOREE = "";
+function retirerEffet(id, fid) { majC(id, { effets: ((T.combattants.find(k => k.id === id) || {}).effets || []).filter(f => f.id !== fid) }); }
+function rappelsTour(c) {
+  const k = (T.combattants || []).find(x => x.id === T.actif); if (!k) return;
+  const debuts = (k.effets || []).filter(f => f.debut), sauves = (k.effets || []).filter(f => f.sauve);
+  if (!debuts.length && !sauves.length) return;
+  const b = el("div", { class: "rappels-tour" }, c);
+  el("b", { text: "🔔 " + k.nom }, b);
+  debuts.forEach(f => el("p", { text: `Début du tour : ${f.debut} (${f.nom})` }, b));
+  sauves.forEach(f => {
+    const l = el("p", { class: "rt-sauve" }, b); el("span", { text: `Fin du tour : ${f.sauve} contre ${f.nom}` }, l);
+    if (f.rate === cleTourT()) { el("small", { text: "raté, l'effet continue" }, l); return; }
+    bouton(l, "Réussi", () => { retirerEffet(k.id, f.id); etat(`${f.nom} prend fin pour ${k.nom}`); }, "btn mini or ecriture");
+    bouton(l, "Raté", () => majC(k.id, { effets: k.effets.map(z => z.id === f.id ? { ...z, rate: cleTourT() } : z) }), "btn mini ecriture");
+  });
+}
+function pucesEffets(et, k) {
+  const conc = concentrationDe(T.combattants || [], k.id);
+  if (conc) { const p = bouton(et, "◉ " + conc + " ×", () => { ecrireT({ ...T, combattants: finConcentration(T.combattants, k.id) }); etat("Concentration terminée : " + conc); }, "puce effet-conc"); p.title = k.nom + " se concentre sur " + conc + ". Toucher pour y mettre fin."; p.setAttribute("aria-label", p.title); if (!peutEcrire) p.disabled = true; }
+  (k.effets || []).forEach(f => {
+    const p = bouton(et, f.nom + (f.reste != null ? " · " + f.reste : "") + " ×", () => retirerEffet(k.id, f.id), "puce effet" + (f.reste === 1 ? " bientot" : ""));
+    p.title = [f.info, f.de && f.de !== k.id ? "de " + nomC(f.de) : "", f.reste != null ? `${f.reste} round${f.reste > 1 ? "s" : ""}` : "sans limite", f.conc ? "concentration" : "", f.sauve].filter(Boolean).join(" · ");
+    p.setAttribute("aria-label", `Retirer ${f.nom} de ${k.nom}`); if (!peutEcrire) p.disabled = true;
+  });
+  const a = bouton(et, "+ Effet", () => fenetreEffet(k.id), "btn mini ecriture"); a.setAttribute("aria-label", "Ajouter un effet à " + k.nom);
+}
+function fenetreEffet(cibleId) {
+  const cs = (T.combattants || []).filter(k => k.camp !== "repaire"); if (!cs.length) return;
+  document.querySelectorAll(".effet-fond").forEach(n => n.remove());
+  const fond = el("div", { class: "lc-sort-fond effet-fond" }, document.body), box = el("div", { class: "lc-sort effet-fenetre", role: "dialog", "aria-modal": "true", "aria-label": "Ajouter un effet" }, fond);
+  const clavier = ev => { if (!fond.isConnected) { document.removeEventListener("keydown", clavier, true); return; } ev.stopPropagation(); if (ev.key === "Escape") fermer(); };
+  const fermer = () => { fond.remove(); document.removeEventListener("keydown", clavier, true); };
+  document.addEventListener("keydown", clavier, true); fond.addEventListener("pointerdown", ev => { if (ev.target === fond) fermer(); });
+  bouton(box, "×", fermer, "btn mini lc-sort-fermer").setAttribute("aria-label", "Fermer");
+  el("h2", { text: "Ajouter un effet" }, box);
+  const cibles = new Set([cibleId]); let choix = null;
+  const g = el("div", { class: "puces effet-choix", role: "group", "aria-label": "Effets courants" }, box);
+  const champ = (lab, at, parent) => { const l = el("label", { class: "champ" }, parent || box); el("span", { text: lab }, l); return el("input", at, l); };
+  const nom = champ("Nom", { type: "text", placeholder: "Autre effet…", maxlength: "60" });
+  const info = el("p", { class: "aide effet-info" }, box);
+  el("span", { class: "effet-lab", text: "Sur" }, box);
+  const gc = el("div", { class: "puces", role: "group", "aria-label": "Cibles" }, box);
+  cs.forEach(k => { const b = bouton(gc, k.nom, () => { cibles.has(k.id) ? cibles.delete(k.id) : cibles.add(k.id); b.setAttribute("aria-pressed", String(cibles.has(k.id))); }, "puce camp-" + k.camp); b.setAttribute("aria-pressed", String(cibles.has(k.id))); });
+  const r = el("div", { class: "effet-rangee" }, box);
+  const ld = el("label", { class: "champ" }, r); el("span", { text: "Lancé par" }, ld); const de = el("select", {}, ld);
+  cs.forEach(k => { const o = el("option", { value: k.id, text: k.nom }, de); if (k.id === (T.actif || cibleId)) o.selected = true; });
+  const rounds = champ("Rounds (vide = sans limite)", { type: "number", min: "1", max: "999", inputmode: "numeric" }, r);
+  const lc = el("label", { class: "effet-case" }, box); const conc = el("input", { type: "checkbox" }, lc); lc.appendChild(document.createTextNode(" Concentration"));
+  const plus = el("details", {}, box); el("summary", { text: "Rappels" }, plus);
+  const debut = champ("Au début du tour de la cible", { type: "text", placeholder: "1d10 psychic", maxlength: "80" }, plus);
+  const sauve = champ("Jet à la fin du tour de la cible", { type: "text", placeholder: "WIS save DC 14", maxlength: "80" }, plus);
+  const lq = el("label", { class: "champ" }, plus); el("span", { text: "Le décompte se fait" }, lq); const quand = el("select", {}, lq);
+  [["debut", "au début du tour du lanceur"], ["fin", "à la fin du tour du lanceur"]].forEach(([v, t]) => el("option", { value: v, text: t }, quand));
+  EFFETS.forEach(x => { const b = bouton(g, x.nom, () => {
+    choix = x; g.querySelectorAll("button").forEach(z => z.setAttribute("aria-pressed", String(z === b)));
+    nom.value = x.nom; info.textContent = x.info; rounds.value = x.rounds || ""; conc.checked = !!x.conc; debut.value = x.debut || ""; sauve.value = x.sauve || ""; quand.value = x.quand || "debut"; plus.open = !!(x.debut || x.sauve);
+  }, "puce"); b.title = x.info; b.setAttribute("aria-pressed", "false"); });
+  const bas = el("div", { class: "barre effet-bas" }, box), msg = el("span", { class: "alerte-texte", role: "alert" });
+  bouton(bas, "Ajouter", () => {
+    const n = nom.value.trim(); if (!n || !cibles.size) { msg.textContent = n ? "Choisis au moins une cible." : "Choisis un effet ou écris son nom."; return; }
+    const lanceur = de.value, q = quand.value, rd = +rounds.value > 0 ? Math.round(+rounds.value) : null, aSonTour = T.actif === lanceur;
+    let l = T.combattants || []; const ancienne = conc.checked ? concentrationDe(l, lanceur) : "";
+    if (ancienne) l = finConcentration(l, lanceur);
+    l = l.map(k => !cibles.has(k.id) ? k : { ...k, effets: [...(k.effets || []).filter(f => !(f.nom === n && f.de === lanceur)), {
+      id: nouvelId("f"), nom: n, info: choix && choix.nom === n ? choix.info : "", de: lanceur, conc: conc.checked, quand: q,
+      reste: rd === null ? null : rd + (q === "fin" && aSonTour ? 1 : 0), debut: debut.value.trim(), sauve: sauve.value.trim(), vu: aSonTour && q === "debut" ? cleTourT() + ":debut" : "" }] });
+    fermer(); ecrireT({ ...T, combattants: l });
+    etat(n + " ajouté" + (ancienne && ancienne !== n ? ` (fin de la concentration sur ${ancienne})` : ""));
+  }, "btn or");
+  bouton(bas, "Annuler", fermer, "btn"); bas.appendChild(msg);
+}
+
+// ---------- préparer en coulisse : la télé et les téléphones restent figés jusqu'à « Révéler » ----------
+function figerTele() {
+  const { combattants, actif, round, scene, affiche, tele, musique, connus, salle } = T, { trace, glisse, distances, ...pl } = PL;
+  ecrireT({ ...T, gel: { t: { combattants, actif, round, scene, affiche, tele, musique, connus, salle }, pl, avant: { affiche: affiche || null, tele: tele || "auto" } } });
+  etat("Télé figée : prépare la suite, puis touche « Révéler »");
+}
+function revelerTele() { const { gel, ...t } = T; ecrireT(t); etat("Révélé aux joueurs"); }
+// Ce que voient les joueurs pendant la préparation : l'état gardé au moment de figer.
+function vuDesJoueurs(fn) {
+  if (!T.gel) return fn();
+  const T0 = T, PL0 = PL, t = { ...vide(), ...T.gel.t }, pl = { ...plVide(), ...T.gel.pl }; T = t; PL = pl;
+  try { return fn(); } finally { if (T === t) T = T0; if (PL === pl) PL = PL0; }
+}
+// Un portrait ou une musique lancés exprès passent tout de suite, même télé figée.
+function majTele(patch) { ecrireT({ ...T, ...patch, ...(T.gel ? { gel: { ...T.gel, t: { ...T.gel.t, ...patch } } } : {}) }); }
+function barreCoulisse(c) {
+  if (!peutEcrire) return;
+  if (!T.gel) { const b = bouton(c, "🎬 Préparer en coulisse", figerTele, "btn mini ecriture"); b.title = "La télé garde ce qu'elle montre pendant que tu changes de scène, de carte ou de combattants"; return; }
+  const b = el("div", { class: "coulisse", role: "status" }, c);
+  el("span", { text: "🎬 Télé figée : les joueurs ne voient pas tes changements." }, b);
+  bouton(b, "📺 Révéler", revelerTele, "btn or");
+}
 function tour(sens) {
   FICHE_MJ = null;
   const cs = T.combattants || []; if (!cs.length) return;
   let i = cs.findIndex(k => k.id === T.actif), r = T.round || 1;
-  if (PL.trace) ecrirePl({ ...PL, trace: null }); // la mesure du tour précédent disparaît
+  if (sens > 0 && i >= 0) { // un jet de sauvegarde de fin de tour pas encore fait : on le rappelle une fois
+    const dus = jetsDus(cs[i]);
+    if (dus.length && SAUVE_IGNOREE !== cleTourT()) { SAUVE_IGNOREE = cleTourT(); LC_UI.toast(`${cs[i].nom} : ${dus.map(f => f.sauve + " contre " + f.nom).join(", ")}. Note le résultat, ou touche encore « Tour suivant » pour l'ignorer.`, { duree: 9000 }); return; }
+  }
+  const passages = sens > 0 && i >= 0 ? [[cs[i].id, "fin", `${r}:${cs[i].id}:fin`]] : [];
+  choixPl = null;
+  if (PL.trace || PL.distances || PL.glisse) { const { distances, glisse, ...p } = PL; ecrirePl({ ...p, trace: null }); } // la mesure du tour précédent disparaît
   if (i < 0) { carteDuCombat(); ecrireT({ ...T, actif: cs[0].id, tele: teleAuto(T.tele) }); return; }
   for (let n = 0; n < cs.length; n++) {
     i += sens;
     if (i >= cs.length) { i = 0; r++; }
     if (i < 0) { i = cs.length - 1; r = Math.max(1, r - 1); }
-    const k = cs[i]; if (!(k.camp === "ennemi" && k.pvMax && k.pv <= 0)) break;
+    const k = cs[i], cle = `${r}:${k.id}:`;
+    if (sens > 0) passages.push([k.id, "debut", cle + "debut"]);
+    if (!(k.camp === "ennemi" && k.pvMax && k.pv <= 0)) break;
+    if (sens > 0) passages.push([k.id, "fin", cle + "fin"]);
   }
-  ecrireT({ ...T, actif: cs[i].id, round: r });
+  const { cs: suite, finis } = decompter(cs, passages);
+  ecrireT({ ...T, combattants: suite, actif: cs[i].id, round: r });
+  if (finis.length) LC_UI.toast("Terminé : " + finis.join(", "));
 }
 function table(c) {
   panneauJets(c);
@@ -4142,6 +4310,7 @@ function tableInit(c, ecran) {
   el("h2", { text: cs.length && T.actif ? `Initiative · round ${T.round || 1}` : "Initiative", style: "margin:0 auto 0 0" }, t);
   const un = bouton(t, "↶", () => annulerT(), "btn ecriture"); un.setAttribute("aria-label", "Annuler la dernière action"); un.title = "Annuler la dernière action (Ctrl+Z)"; un.disabled = !HIST_T.length;
   if (cs.length) { bouton(t, "◀", () => tour(-1), "btn ecriture").setAttribute("aria-label", "Tour précédent"); bouton(t, "Tour suivant ▶", () => tour(1), "btn or ecriture"); }
+  rappelsTour(c);
   const liste = el("div", { class: "fiches" }, c);
   cs.forEach(k => {
     const row = el("div", { class: `combattant camp-${k.camp}${k.id === T.actif ? " actif" : ""}${k.pvMax && k.pv <= 0 ? (k.camp === "pj" ? " a-terre" : " hors") : ""}` }, liste);
@@ -4156,8 +4325,9 @@ function tableInit(c, ecran) {
     if (k.id === T.actif) el("small", { text: "· à son tour", style: "color:var(--suno)" }, nm);
     if (k.cache) el("small", { text: "· caché aux joueurs" }, nm);
     const ca2 = bouton(nm, k.cache ? "🙈" : "👁", () => majC(k.id, { cache: !k.cache }), "btn mini ecriture"); ca2.setAttribute("aria-label", (k.cache ? "Révéler aux joueurs : " : "Cacher aux joueurs : ") + k.nom); ca2.title = k.cache ? "Caché aux joueurs" : "Visible des joueurs"; ca2.style.marginLeft = "8px";
+    if (k.camp === "ennemi" || k.camp === "allie") { const autre = k.camp === "ennemi" ? "allie" : "ennemi"; const bc = bouton(nm, k.camp === "ennemi" ? "Ennemi" : "Allié", () => { majC(k.id, { camp: autre }); etat(k.nom + (autre === "allie" ? " est maintenant un allié" : " est maintenant un ennemi")); }, "btn mini ecriture bascule-camp camp-" + k.camp); bc.title = autre === "allie" ? "Passer dans le camp des alliés" : "Passer dans le camp des ennemis"; bc.setAttribute("aria-label", k.nom + " : " + bc.title); }
     const x = bouton(row, "×", () => {
-      const reste = cs.filter(z => z.id !== k.id); let actif = T.actif;
+      const reste = sansOrphelins(cs.filter(z => z.id !== k.id)); let actif = T.actif;
       if (actif === k.id) { const i = cs.findIndex(z => z.id === k.id); actif = reste.length ? reste[i % reste.length].id : null; }
       ecrireT({ ...T, combattants: reste, actif });
     }, "btn mini ecriture"); x.setAttribute("aria-label", "Retirer " + k.nom);
@@ -4185,6 +4355,7 @@ function tableInit(c, ecran) {
     const se = el("select", { class: "ecriture mini", "aria-label": "Ajouter un état à " + k.nom }, et);
     el("option", { value: "", text: "+ État" }, se); ETATS.filter(n => !(k.etats || []).includes(n)).forEach(n => el("option", { value: n, text: n }, se));
     se.onchange = () => { if (se.value) majC(k.id, { etats: [...(k.etats || []), se.value] }); };
+    pucesEffets(et, k);
   });
   if (!cs.length) el("p", { class: "aide", text: ecran ? "Pas de combat en cours. Lance la rencontre de la scène, ou ajoute des combattants ci-dessous." : "Lance une rencontre depuis l'onglet Rencontres, ou ajoute les personnages et des combattants ci-dessous." }, c);
 
@@ -4253,7 +4424,7 @@ function infoConnu(k) {
   const p = EL[id]; return p ? { nom: p.nom, image: p.image || "", texte: p.public || "" } : null;
 }
 window.__collerTele = async f => { const as = await assets(); if (!as) { etat("Ajout d'images indisponible ici.", true); return; } try { etat("Envoi de l'image…"); const r = await as.upload(await preparerImage(f)); teleMontrer({ titre: "", texte: "", image: r.id }); } catch (e) { etat("Envoi de l'image impossible.", true); } };
-function teleMontrer(aff, tele) { ecrireT({ ...T, affiche: aff, tele: tele || "image" }); etat("Envoyé à la télé"); }
+function teleMontrer(aff, tele) { majTele({ affiche: aff, tele: tele || "image" }); etat("Envoyé à la télé"); }
 function pnjsPresents(c, sc, mj) {
   const l = (sc.pnjs || []).map(id => EL[id]).filter(Boolean); if (!l.length) return;
   const box = el("div", { class: "pnjs-presents" }, c);
@@ -4261,10 +4432,10 @@ function pnjsPresents(c, sc, mj) {
   const g = el("div", { class: "pp-liste" }, box);
   l.forEach(x => {
     const f = el("div", { class: "pp" }, g);
-    const b = bouton(f, "", () => { vueEl = x.id; afficher(); }, "pp-nom"); avatar(b, { ...x, camp: "ennemi", ref: x.id }, "av-pp"); el("span", { text: x.nom }, b); b.title = "Ouvrir la fiche de " + x.nom;
+    const b = bouton(f, "", () => { vueEl = x.id; afficher(); }, "pp-nom"); avatar(b, { ...x, camp: ((T.combattants || []).find(k => k.ref === x.id) || { camp: "ennemi" }).camp, ref: x.id }, "av-pp"); el("span", { text: x.nom }, b); b.title = "Ouvrir la fiche de " + x.nom;
     if (mj && x.image) { const enCours = T.affiche && T.affiche.image === x.image; const t = bouton(f, enCours ? "📡 À l'écran" : "📡 Montrer", () => { if (!cid) { etat("Choisis d'abord une campagne en haut de l'app.", true); return; } teleMontrer({ titre: "", texte: "", image: x.image }); }, "btn mini ecriture" + (enCours ? " or" : "")); t.title = "Montrer le portrait de " + x.nom + " aux joueurs"; t.setAttribute("aria-label", t.title); }
     else if (mj) el("small", { class: "aide", text: "pas de portrait", style: "padding:0 6px" }, f);
-    if (mj && cid && (T.combattants || []).length && !(T.combattants || []).some(k => k.ref === x.id)) { const a = bouton(f, "+⚔", () => { const n = trier([...(T.combattants || []), combattantDe(x, 0)]); ecrireT({ ...T, combattants: n }); etat(x.nom + " entre dans le combat"); }, "btn mini ecriture"); a.title = "Ajouter " + x.nom + " au combat en cours"; a.setAttribute("aria-label", a.title); }
+    if (mj && cid && (T.combattants || []).length && !(T.combattants || []).some(k => k.ref === x.id)) { [["allie", "+ Allié"], ["ennemi", "+ Ennemi"]].forEach(([cp, t]) => { const a = bouton(f, t, () => { const n = trier([...(T.combattants || []), { ...combattantDe(x, 0), camp: cp }]); ecrireT({ ...T, combattants: n }); etat(x.nom + (cp === "allie" ? " rejoint le groupe (allié)" : " entre dans le combat (ennemi)")); }, "btn mini ecriture ajout-" + cp); a.title = "Ajouter " + x.nom + " au combat, comme " + (cp === "allie" ? "allié" : "ennemi"); a.setAttribute("aria-label", a.title); }); }
   });
 }
 // Portraits des personnages joueurs : un bouton par personnage. Recliquer sur celui qui est à l'écran ramène l'image de la scène (ou la carte si elle est montrée).
@@ -4277,9 +4448,10 @@ function pjsPresents(c, sc) {
     const f = el("div", { class: "pp" }, g);
     const n = el("span", { class: "pp-nom", style: "display:inline-flex;align-items:center;gap:6px" }, f); avatar(n, { nom: x.nom, camp: "pj", ref: x.id }, "av-pp"); el("span", { text: x.nom || "Sans nom" }, n);
     if (!x.image) { el("small", { class: "aide", text: "pas de portrait", style: "padding:0 6px" }, f); return; }
-    const enCours = !!T.affiche && T.affiche.image === x.image && (T.tele === "image" || ((T.tele || "auto") === "auto" && !PL.visible));
+    const enCours = T.gel ? !!T.gel.t.affiche && T.gel.t.affiche.image === x.image && T.gel.t.tele === "image" : !!T.affiche && T.affiche.image === x.image && (T.tele === "image" || ((T.tele || "auto") === "auto" && !PL.visible));
     const t = bouton(f, enCours ? "📡 À l'écran" : "📡 Montrer", () => {
-      if (enCours) { ecrireT({ ...T, affiche: sc && sc.image ? { titre: "", texte: "", image: sc.image } : null, tele: "auto" }); etat("Retour à la scène"); }
+      if (enCours && T.gel) { ecrireT({ ...T, gel: { ...T.gel, t: { ...T.gel.t, ...T.gel.avant } } }); etat("Retour à la scène"); }
+      else if (enCours) { ecrireT({ ...T, affiche: sc && sc.image ? { titre: "", texte: "", image: sc.image } : null, tele: "auto" }); etat("Retour à la scène"); }
       else teleMontrer({ titre: "", texte: "", image: x.image });
     }, "btn mini ecriture" + (enCours ? " or" : ""));
     t.title = enCours ? "Retirer le portrait et revenir à la scène" : "Montrer le portrait de " + x.nom + " aux joueurs"; t.setAttribute("aria-label", t.title);
@@ -4294,6 +4466,7 @@ function mjScene(c) {
   scenes.forEach(x => { const o = el("option", { value: x.id, text: `${x.ordre ?? "·"}. ${x.titre}` }, s); if (x.id === T.scene) o.selected = true; });
   s.onchange = () => jouerScene(s.value);
   const nx = bouton(t, "▶", () => jouerScene(scenes[i + 1].id), "btn mini ecriture"); nx.disabled = i < 0 || i >= scenes.length - 1; nx.setAttribute("aria-label", "Scène suivante");
+  barreCoulisse(el("div", { class: "barre-coulisse" }, c));
   if (!sc) { el("p", { class: "aide", text: "Choisis la scène que vivent les joueurs." }, c); return; }
   el("p", { class: "trad", text: [sc.lieu, sc.domaine && nomDomaine(sc.domaine)].filter(Boolean).join(" · ") }, c);
   if (sc.image) {
@@ -4432,17 +4605,17 @@ function ouvrirTele() { const w = window.open(location.href.split("#")[0] + "#te
 function apercuJoueurs(box) {
   const w = el("div", { class: "apercu-tele", role: "button", tabindex: "0", title: "Ce que voient les joueurs en ce moment. Clique pour ouvrir l'écran des joueurs.", "aria-label": "Aperçu de l'écran des joueurs" }, box);
   const ecran = el("div", { class: "apercu-ecran" }, w); ecran.dataset.apercu = "1";
-  try { vueTele(ecran); } catch (e) {}
+  try { vuDesJoueurs(() => vueTele(ecran)); } catch (e) {}
   const ajuster = () => { const k = w.clientWidth / 1280; if (k) ecran.style.transform = `scale(${k})`; };
   requestAnimationFrame(ajuster);
   w.onclick = ouvrirTele; w.onkeydown = e => { if (e.key === "Enter") ouvrirTele(); };
-  el("span", { class: "apercu-badge", text: "EN DIRECT" }, w);
+  el("span", { class: "apercu-badge", text: T.gel ? "FIGÉ" : "EN DIRECT" }, w);
 }
 function blocTele(box, sansApercu) {
   if (!sansApercu) apercuJoueurs(box);
   const tv = T.tele || "auto", a = T.affiche;
   const etatTv = tv === "salle" ? "la salle des cartes" : tv === "noir" ? "écran noir" : tv === "savoir" ? "ce que les joueurs savent" : (tv === "plateau" || (tv === "auto" && PL.visible)) ? "le plateau de combat" : a && (a.image || a.titre || a.texte) ? (a.titre || (a.image ? "une image" : "un texte")) : "le titre de l'histoire";
-  el("p", { class: "mj-etat", text: "Les joueurs voient : " + etatTv }, box);
+  el("p", { class: "mj-etat", text: (T.gel ? "Après la révélation, les joueurs verront : " : "Les joueurs voient : ") + etatTv }, box);
   const b = el("div", { class: "mj-boutons ecriture" }, box);
   const btn = (txt, on, fn, t) => { const x = bouton(b, txt, fn, "btn mini" + (on ? " or" : "")); x.setAttribute("aria-pressed", String(!!on)); if (t) x.title = t; return x; };
   btn("Auto", tv === "auto", () => ecrireT({ ...T, tele: "auto" }), "La carte quand elle est montrée, sinon l'image");
@@ -4535,17 +4708,17 @@ function blocMusique(am) {
   el("p", { class: "mj-etat", text: cur ? (m.joue ? "▶ " : "⏸ ") + cur.titre : "Aucune musique" }, am);
   const r = el("div", { class: "barre ecriture" }, am);
   if (cur) {
-    bouton(r, m.joue ? "⏸ Pause" : "▶ Jouer", () => ecrireT({ ...T, musique: { ...m, joue: !m.joue } }), "btn mini or");
+    bouton(r, m.joue ? "⏸ Pause" : "▶ Jouer", () => majTele({ musique: { ...m, joue: !m.joue } }), "btn mini or");
     const lv = el("label", { class: "mini", style: "display:inline-flex;gap:6px;align-items:center" }, r); lv.appendChild(document.createTextNode("🔈"));
     const vol = el("input", { type: "range", min: 0, max: 1, step: .05, value: m.vol ?? .6, "aria-label": "Volume de la musique", style: "width:110px" }, lv);
-    vol.onchange = () => ecrireT({ ...T, musique: { ...m, vol: +vol.value } });
-    bouton(r, "⏹ Arrêter", () => ecrireT({ ...T, musique: null }), "btn mini");
+    vol.onchange = () => majTele({ musique: { ...m, vol: +vol.value } });
+    bouton(r, "⏹ Arrêter", () => majTele({ musique: null }), "btn mini");
   }
   if (mus.length) {
     const sm = el("select", { class: "mini ecriture", "aria-label": "Choisir une musique" }, am);
     el("option", { value: "", text: "Changer de musique…" }, sm);
     mus.forEach(x => { const o = el("option", { value: x.id, text: (x.youtube ? "▶️ " : "🎵 ") + x.titre }, sm); if (m && x.id === m.id) o.selected = true; });
-    sm.onchange = () => { if (sm.value) ecrireT({ ...T, musique: { id: sm.value, joue: true, vol: (m && m.vol) ?? .6 } }); };
+    sm.onchange = () => { if (sm.value) majTele({ musique: { id: sm.value, joue: true, vol: (m && m.vol) ?? .6 } }); };
   }
   const up = el("label", { class: "btn mini ecriture", style: "display:inline-flex;margin-top:6px;cursor:pointer" }, am); up.appendChild(document.createTextNode("+ Ajouter une musique (fichier audio)"));
   const fi = el("input", { type: "file", accept: "audio/*", hidden: true }, up); fi.onchange = () => ajouterMusique(fi.files && fi.files[0]);
@@ -4589,7 +4762,7 @@ function carteFixe(c, hauteur) {
     const rz = el("div", { class: "pl-reserve mj-reserve" }, fx);
     el("span", { class: "aide", text: choixPl ? "Touche une case de la carte pour le placer :" : "À placer (touche un badge, puis une case) :" }, rz);
     reserve.forEach(x => { const b = bouton(rz, "", () => { choixPl = choixPl === x.id ? null : x.id; modePl = "deplacer"; afficher(); }, "puce camp-" + x.camp); avatar(b, x, "av-ligne"); b.appendChild(document.createTextNode(x.nom)); b.setAttribute("aria-pressed", String(choixPl === x.id)); });
-    if (choixPl) bouton(rz, "Annuler", () => { choixPl = null; afficher(); }, "btn mini");
+    if (choixPl) bouton(rz, "Annuler", () => { choisirPl(null); afficher(); }, "btn mini");
   }
   if (modePl === "reveler" || modePl === "masquer") { const w = el("p", { class: "mj-etat", style: "margin:2px 0" }, fx); w.appendChild(document.createTextNode("Outil actif : brouillard. ")); bouton(w, "✋ Revenir à Déplacer", () => { modePl = "deplacer"; afficher(); }, "btn mini"); }
   const dm = dimsPl(PL); const mini = el("div", { class: "mj-miniplateau mj-mini-fixe", style: `--h:${hauteur};--ar:${dm.w}/${dm.h}` }, fx); plateauScene(mini, true, "mjfixe");
@@ -4740,7 +4913,7 @@ function lecteurYouTube(cb) {
   else { const av = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { if (av) av(); creer(); }; el("script", { src: "https://www.youtube.com/iframe_api" }, document.head); }
 }
 function musiqueTele() {
-  const m = T.musique, cur = m && EL[m.id];
+  const m = (T.gel ? T.gel.t : T).musique, cur = m && EL[m.id];
   if (!AUDIO_TV) { AUDIO_TV = new Audio(); AUDIO_TV.loop = true; }
   if (cur && cur.youtube) {
     try { AUDIO_TV.pause(); } catch (e) {}
@@ -4819,8 +4992,8 @@ function vueJoueurs() {
   const r = $("#joueurs"); if (!r) return;
   if (location.hash.startsWith("#perso")) { if (window.LC_PERSO) LC_PERSO.afficher(r); return; }
   r.innerHTML = "";
-  if (location.hash === "#joueur") { vueTel(r); return; }
-  vueTele(r); return;
+  if (location.hash === "#joueur") { vuDesJoueurs(() => vueTel(r)); return; }
+  vuDesJoueurs(() => vueTele(r)); return;
   const h = hist(), k = camp();
   const haut = el("div", { class: "vj-haut" }, r);
   el("span", { class: "vj-titre", text: (h && h.titre) || "Lorecraft" }, haut);
@@ -5335,6 +5508,16 @@ const distCases = (p, a, b) => {
   if (HEXPLAT(p)) { const dx = Math.abs(a.x - b.x), dy = Math.abs((2 * a.y + PAR(p, a.x)) - (2 * b.y + PAR(p, b.x))); return dx + Math.max(0, (dy - dx) / 2); }
   const dy = Math.abs(a.y - b.y), dx = Math.abs((2 * a.x + PAR(p, a.y)) - (2 * b.x + PAR(p, b.y))); return dy + Math.max(0, (dx - dy) / 2);
 };
+const mesureEntre = (p, a, b) => ({ type: "mesure", a: centreCase(p, a.x, a.y), b: centreCase(p, b.x, b.y) });
+// Choisir un jeton ; les distances vont aussi à la télé, sauf pour un jeton que les joueurs ne voient pas.
+let DIST_TELE = lire("lorecraft-distances-tele", true);
+function choisirPl(id) {
+  choixPl = id || null;
+  const k = (T.combattants || []).find(x => x.id === id), pos = id && PL.jetons[id];
+  const vu = !!(k && pos && DIST_TELE && !k.cache && (k.camp === "pj" || (PL.vision ? (visionPl(PL) || { vis: new Set() }).vis.has(pos.x + ":" + pos.y) : !PL.brouillard || (PL.reveles || []).includes(pos.x + ":" + pos.y))));
+  const nv = vu ? id : null;
+  if ((PL.distances || null) !== nv) { const { distances, ...p } = PL; ecrirePl(nv ? { ...p, distances: nv } : p); }
+}
 const metres = n => (n * 5).toLocaleString("fr-CA") + " pieds";
 function toutesCases(p) { const n = nbCases(p), l = []; for (let j = 0; j < n.r; j++) for (let i = 0; i < n.c; i++) l.push([i, j]); return l; }
 function casesZone(p, t) {
@@ -5416,7 +5599,9 @@ function plateauScene(parent, mj, cleVue) {
   (p.dessins || []).forEach(t => { const pa2 = document.createElementNS(NSV, "path"); pa2.setAttribute("d", cheminDe(t.p)); pa2.setAttribute("stroke", t.c); pa2.setAttribute("stroke-width", epais); gd.appendChild(pa2); });
   const gt = document.createElementNS(NSV, "svg"); gt.setAttribute("class", "pl-trace"); gt.setAttribute("viewBox", `0 0 ${d.w} ${d.h}`); gt.setAttribute("width", d.w); gt.setAttribute("height", d.h); monde.appendChild(gt);
   const rectP = el("div", { class: "pl-rect", hidden: true }, monde);
-  dessinerTrace(gt, p, p.trace);
+  // Déplacement en cours (vu par les joueurs) : la distance parcourue, sinon la mesure posée par le MJ.
+  const gl = p.glisse && p.jetons[p.glisse.id];
+  if (gl && !mj) dessinerTrace(gt, p, mesureEntre(p, p.glisse, gl)); else dessinerTrace(gt, p, p.trace);
   // Appels à l'aide (p.appels = refs des PNJ alliés qui appellent) : des vagues de son sortent de l'obscurité,
   // à l'entrée du couloir qui mène au PNJ (par les couloirs), tournées vers le groupe. Rien n'est montré au-delà.
   // L'appel s'arrête dès qu'un personnage voit le PNJ.
@@ -5456,6 +5641,8 @@ function plateauScene(parent, mj, cleVue) {
   const calque = el("div", { class: "pl-jetons" }, monde);
   if (mj && p.vision) (p.lumieres || []).forEach(L => { const c = centreCase(p, L.x, L.y), t = Math.max(14, pasCase(p) * 1.4); el("div", { class: "pl-lumiere", text: "💡", title: `Lumière (${L.r} cases)`, style: `left:${c.x - t / 2}px;top:${c.y - t / 2}px;width:${t}px;height:${t}px;font-size:${t * .7}px` }, calque); });
   const rev = new Set(p.reveles);
+  // Un jeton choisi : la distance qui le sépare de chaque autre jeton s'affiche (en cases, comme on les compte à la table).
+  const idRef = mj ? choixPl : p.distances, refDist = idRef && (p.jetons[idRef] || p.libres.find(l => l.id === idRef));
   jetonsPl(mj).forEach(j => {
     // Ombre et lumière : un PNJ ou un ennemi n'apparaît aux joueurs que dans ce que voient les personnages ; le MJ le voit en transparence.
     let horsVue = false;
@@ -5467,6 +5654,8 @@ function plateauScene(parent, mj, cleVue) {
     const sp = el("span", { text: j.img ? "" : initiales(j.nom) }, t);
     if (j.img) { t.classList.add("avec-image"); el("img", { src: urlImage(j.img), alt: "", draggable: "false" }, sp); }
     if (tailleJeton(p) >= 40) el("small", { text: j.nom }, t);
+    if (idRef === j.id && !mj) t.classList.add("choisi");
+    if (refDist && idRef !== j.id) el("i", { class: "jeton-dist", text: distCases(p, refDist, j) * 5 + " pi", style: `font-size:${Math.max(9, Math.min(24, pasCase(p) * .3))}px` }, t);
   });
   // vue : zoom et déplacement
   const v = vuePl[cle] || (vuePl[cle] = { x: 0, y: 0, s: 0 });
@@ -5498,7 +5687,7 @@ function plateauScene(parent, mj, cleVue) {
     scene.setPointerCapture(ev.pointerId); doigts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (doigts.size === 2) { const [a, b] = [...doigts.values()]; geste = { type: "pince", d: Math.hypot(a.x - b.x, a.y - b.y), s: v.s }; return; }
     const tj = ev.target.closest(".jeton");
-    if (mj && peutEcrire && modePl === "deplacer" && tj) { geste = { type: "jeton", id: tj.dataset.id, el: tj, x0: ev.clientX, y0: ev.clientY, l: parseFloat(tj.style.left), t: parseFloat(tj.style.top), bouge: false }; return; }
+    if (mj && peutEcrire && modePl === "deplacer" && tj) { geste = { type: "jeton", id: tj.dataset.id, el: tj, x0: ev.clientX, y0: ev.clientY, l: parseFloat(tj.style.left), t: parseFloat(tj.style.top), bouge: false, org: PL.jetons[tj.dataset.id] || PL.libres.find(l => l.id === tj.dataset.id) }; return; }
     if (mj && peutEcrire && (modePl === "reveler" || modePl === "masquer" || modePl === "sol" || modePl === "roc") && PINCEAU === "rect") { if ((modePl === "sol" || modePl === "roc") && !p.sol) p.sol = chaineSol(p); const w = mondeDe(ev); geste = { type: "rect", a: w, b: w }; majRect(geste); return; }
     if (mj && peutEcrire && (modePl === "reveler" || modePl === "masquer" || modePl === "sol" || modePl === "roc")) { if ((modePl === "sol" || modePl === "roc") && !p.sol) p.sol = chaineSol(p); geste = { type: "peindre", cases: new Set() }; ajouterPinceau(caseDe(ev)); return; }
     if (mj && peutEcrire && modePl === "lumiere") { const c = caseDe(ev), ls = p.lumieres || [], i = ls.findIndex(L => L.x === c.x && L.y === c.y); ecrirePl(avecExploration({ ...PL, lumieres: i >= 0 ? ls.filter((_, k) => k !== i) : [...ls, { x: c.x, y: c.y, r: RAYON_LUMIERE }] })); afficher(); return; }
@@ -5524,14 +5713,17 @@ function plateauScene(parent, mj, cleVue) {
     if (geste.type === "pince" && doigts.size === 2) { const [a, b] = [...doigts.values()], r = scene.getBoundingClientRect(); zoomer(geste.s * Math.hypot(a.x - b.x, a.y - b.y) / geste.d / v.s, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); return; }
     if (geste.type === "jeton") {
       const dx = (ev.clientX - geste.x0) / v.s, dy = (ev.clientY - geste.y0) / v.s; if (Math.abs(dx) + Math.abs(dy) > 3) geste.bouge = true; geste.el.style.left = geste.l + dx + "px"; geste.el.style.top = geste.t + dy + "px";
-      // Ombre et lumière : l'ombre suit le personnage pendant qu'on le glisse, ici et sur la télé.
-      if (geste.bouge && p.vision && (T.combattants || []).some(k => k.id === geste.id && k.camp === "pj")) {
+      // La distance depuis le départ suit le jeton ; en ombre et lumière, l'ombre suit aussi le personnage. Les joueurs voient bouger les PJ.
+      if (geste.bouge) {
         const c = caseDe(ev), cle = c.x + ":" + c.y;
-        if (cle !== geste.derniere && estSol(p, c.x, c.y, nbCases(p))) {
+        if (cle !== geste.derniere && (!p.vision || estSol(p, c.x, c.y, nbCases(p)))) {
           geste.derniere = cle; GLISSE_PL = true;
-          const tmp = { ...PL, jetons: { ...PL.jetons, [geste.id]: { x: c.x, y: c.y } } }; dessinerBrouillard(tmp);
-          const g = geste, envoyer = () => { g.envoi = 0; g.dernierEnvoi = Date.now(); if (GLISSE_PL) ecrirePl(avecExploration({ ...PL, jetons: { ...PL.jetons, [g.id]: { x: c.x, y: c.y } } })); };
-          clearTimeout(g.envoi); const att = 250 - (Date.now() - (g.dernierEnvoi || 0)); if (att <= 0) envoyer(); else g.envoi = setTimeout(envoyer, att);
+          if (geste.org) dessinerTrace(gt, p, mesureEntre(p, geste.org, c));
+          if ((T.combattants || []).some(k => k.id === geste.id && k.camp === "pj")) {
+            if (p.vision) dessinerBrouillard({ ...PL, jetons: { ...PL.jetons, [geste.id]: { x: c.x, y: c.y } } });
+            const g = geste, envoyer = () => { g.envoi = 0; g.dernierEnvoi = Date.now(); if (GLISSE_PL) ecrirePl(avecExploration({ ...PL, ...(g.org && DIST_TELE ? { glisse: { id: g.id, x: g.org.x, y: g.org.y } } : {}), jetons: { ...PL.jetons, [g.id]: { x: c.x, y: c.y } } })); };
+            clearTimeout(g.envoi); const att = 250 - (Date.now() - (g.dernierEnvoi || 0)); if (att <= 0) envoyer(); else g.envoi = setTimeout(envoyer, att);
+          }
         }
       }
       return;
@@ -5545,10 +5737,10 @@ function plateauScene(parent, mj, cleVue) {
   const fin = ev => {
     if (!doigts.has(ev.pointerId)) return; doigts.delete(ev.pointerId);
     const g2 = geste; if (doigts.size) return; geste = null;
-    if (g2 && g2.type === "jeton") { clearTimeout(g2.envoi); if (GLISSE_PL) { GLISSE_PL = false; if (ev.type !== "pointerup") afficher(); } }
+    if (g2 && g2.type === "jeton") { clearTimeout(g2.envoi); if (GLISSE_PL) { GLISSE_PL = false; if (ev.type !== "pointerup") { const { glisse, ...p2 } = PL; if (glisse) ecrirePl(p2); afficher(); } } }
     if (!g2 || ev.type !== "pointerup") return;
     if (g2.type === "jeton") {
-      if (!g2.bouge) { choixPl = choixPl === g2.id ? null : g2.id; afficher(); return; }
+      if (!g2.bouge) { choisirPl(choixPl === g2.id ? null : g2.id); afficher(); return; }
       const c = caseDe(ev); placer(g2.id, c);
     } else if (g2.type === "peindre") ecrirePl((modePl === "sol" || modePl === "roc") ? avecExploration({ ...PL, sol: p.sol }) : { ...PL, reveles: p.reveles });
     else if (g2.type === "rect") {
@@ -5566,9 +5758,9 @@ function plateauScene(parent, mj, cleVue) {
 }
 function placer(id, c) {
   const n = nbCases(PL); const x = Math.max(0, Math.min(n.c - 1, c.x)), y = Math.max(0, Math.min(n.r - 1, c.y));
-  choixPl = null;
-  if (PL.libres.some(l => l.id === id)) ecrirePl({ ...PL, libres: PL.libres.map(l => l.id === id ? { ...l, x, y } : l) });
-  else ecrirePl(avecExploration({ ...PL, jetons: { ...PL.jetons, [id]: { x, y } } }));
+  choixPl = null; const { distances, glisse, ...P } = PL;
+  if (PL.libres.some(l => l.id === id)) ecrirePl({ ...P, libres: PL.libres.map(l => l.id === id ? { ...l, x, y } : l) });
+  else ecrirePl(avecExploration({ ...P, jetons: { ...PL.jetons, [id]: { x, y } } }));
   afficher();
 }
 let RAYON_LUMIERE = lire("lorecraft-rayon-lumiere", 6);
@@ -5587,6 +5779,7 @@ function optionsOutil(outils) {
     bouton(outils, "↶ Dernier trait", () => ecrirePl({ ...PL, dessins: PL.dessins.slice(0, -1) }), "btn mini");
     bouton(outils, "🧽 Effacer les dessins", () => ecrirePl({ ...PL, dessins: [] }), "btn mini");
   }
+  if (modePl === "deplacer") { const bd = bouton(outils, "📏 Distances à la télé", () => { DIST_TELE = !DIST_TELE; ecrire("lorecraft-distances-tele", DIST_TELE); choisirPl(choixPl); afficher(); }, "puce"); bd.setAttribute("aria-pressed", String(!!DIST_TELE)); bd.title = "Montrer aussi aux joueurs les distances du jeton choisi ou déplacé"; }
   if (PL.trace) bouton(outils, "Effacer la mesure", () => ecrirePl({ ...PL, trace: null }), "btn mini");
 }
 function blocCarteScene(c) {
@@ -5614,6 +5807,7 @@ function plateau(c0) {
   if (suivi) { const g = el("div", { class: "pl-grand" }, c0); c = el("div", { class: "pl-gauche" }, g); aside = el("aside", { class: "pl-suivi", "aria-label": "Suivi du combat" }, g); }
   const tete = el("div", { class: "barre" }, c); el("h1", { text: "Plateau de combat", style: "margin:0 auto 0 0" }, tete);
   if (enCombat) { const bs = bouton(tete, SUIVI_PL ? "⚔ Masquer le suivi" : "⚔ Suivre le combat", () => { SUIVI_PL = !SUIVI_PL; ecrire("lorecraft-suivi-plateau", SUIVI_PL); afficher(); }, "btn mini" + (SUIVI_PL ? " or" : "")); bs.setAttribute("aria-pressed", String(!!SUIVI_PL)); }
+  barreCoulisse(T.gel ? c : tete);
   const zoneCarte = el("div", { class: "pl-zone" }, c); // la carte en premier, les outils dessous
   const vis = bouton(tete, PL.visible ? "📡 Montré aux joueurs" : "📡 Montrer aux joueurs", () => ecrirePl({ ...PL, visible: !PL.visible }), "btn ecriture" + (PL.visible ? " or" : "")); vis.setAttribute("aria-pressed", String(!!PL.visible));
   blocCarteScene(c);
@@ -5654,7 +5848,7 @@ function plateau(c0) {
   const rz = el("div", { class: "pl-reserve ecriture" }, c);
   el("span", { class: "aide", text: reserve.length ? "À placer (touche un nom, puis une case) :" : tous.length ? "Tous les combattants sont sur le plateau (touche un nom pour le déplacer) :" : "Lance une rencontre ou ajoute des combattants dans ▶ Table." }, rz);
   // L'ordre ne bouge pas quand on place quelqu'un : les noms déjà placés restent, cochés.
-  tous.forEach(x => { const place = !!PL.jetons[x.id]; const b = bouton(rz, (place ? "✓ " : "") + x.nom, () => { choixPl = choixPl === x.id ? null : x.id; afficher(); }, "puce camp-" + x.camp + (place ? " place" : "")); b.setAttribute("aria-pressed", String(choixPl === x.id)); if (place) b.title = "Déjà sur le plateau : touche puis choisis une case pour le déplacer"; });
+  tous.forEach(x => { const place = !!PL.jetons[x.id]; const b = bouton(rz, (place ? "✓ " : "") + x.nom, () => { choisirPl(choixPl === x.id ? null : x.id); afficher(); }, "puce camp-" + x.camp + (place ? " place" : "")); b.setAttribute("aria-pressed", String(choixPl === x.id)); if (place) b.title = "Déjà sur le plateau : touche puis choisis une case pour le déplacer"; });
   const rzl = el("div", { class: "pl-reserve ecriture", style: "margin-top:4px" }, c);
   bouton(rzl, "+ Jeton libre", () => { const nom = "Jeton " + (PL.libres.length + 1), id = nouvelId("j"); ecrirePl({ ...PL, libres: [...PL.libres, { id, nom, couleur: "#e9b949", x: 0, y: 0 }] }); choixPl = id; afficher(); }, "btn mini");
   if (choixPl) {
@@ -5663,7 +5857,7 @@ function plateau(c0) {
     el("span", { class: "aide", text: "Sélection : " + ((lib || cb || {}).nom || "") + " — touche une case pour le placer." }, r);
     if (lib) { const n = el("input", { type: "text", value: lib.nom, "aria-label": "Nom du jeton", style: "width:140px" }, r); n.onchange = () => ecrirePl({ ...PL, libres: PL.libres.map(l => l.id === lib.id ? { ...l, nom: n.value.trim() || l.nom } : l) }); const co = el("input", { type: "color", value: lib.couleur || "#e9b949", "aria-label": "Couleur" }, r); co.onchange = () => ecrirePl({ ...PL, libres: PL.libres.map(l => l.id === lib.id ? { ...l, couleur: co.value } : l) }); }
     if (lib || PL.jetons[choixPl]) bouton(r, "Retirer du plateau", () => { const id = choixPl; choixPl = null; if (lib) ecrirePl({ ...PL, libres: PL.libres.filter(l => l.id !== id) }); else { const j = { ...PL.jetons }; delete j[id]; ecrirePl({ ...PL, jetons: j }); } afficher(); }, "btn mini danger");
-    bouton(r, "Annuler", () => { choixPl = null; afficher(); }, "btn mini");
+    bouton(r, "Annuler", () => { choisirPl(null); afficher(); }, "btn mini");
   }
   plateauScene(zoneCarte, true, "grand").classList.add("pl-page");
   if (aside) mjCombat(aside);
