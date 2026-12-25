@@ -248,10 +248,11 @@
 
   // ---------- connexion (MJ et joueurs) ----------
   // Google : retour sur la même page ; le fragment voulu (#perso…) est mémorisé le temps de l'aller-retour.
-  async function connexionGoogle(retour) {
+  // options.scopes : accès supplémentaire demandé à Google (ex. lecture de Drive) ; options.courriel : compte proposé d'office.
+  async function connexionGoogle(retour, options = {}) {
     try { sessionStorage.setItem("lc-retour", retour !== undefined ? retour : location.hash); sessionStorage.removeItem("lc-recharge"); } catch (x) {}
     const c = await sb();
-    const { error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: "select_account" } } });
+    const { error } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname, ...(options.scopes ? { scopes: options.scopes } : {}), queryParams: options.courriel ? { login_hint: options.courriel, prompt: "consent" } : { prompt: "select_account" } } });
     if (error) alert("Connexion Google impossible : " + error.message);
   }
   async function connexionCourriel() {

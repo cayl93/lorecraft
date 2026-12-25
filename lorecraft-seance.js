@@ -296,6 +296,11 @@
     const r = e("div", { class: "barre" }, s);
     if (REC.actif && REC.chemin && REC.chemin.startsWith(ctx.campagne + "/")) e("span", { class: "badge", text: "● Enregistrement en cours" }, r);
     else if (Reco || AUDIO_OK) btn(r, "🎙 Démarrer l'enregistrement de la séance", async () => { await demarrer(ctx.campagne, ctx.nom); ctx.rafraichir(); }, "btn or");
+    if (window.LC_IMPORT_AUDIO) {
+      const outils = { televerser, preparer, effacer: async f => { try { await (await stockage()).remove([f]); } catch (x) {} } };
+      btn(r, "⬆ Importer un enregistrement", () => LC_IMPORT_AUDIO.ouvrir(ctx, outils), "btn");
+      LC_IMPORT_AUDIO.reprendre(ctx, outils);
+    }
     sectionVoix(s, ctx);
     sectionVocab(s, ctx);
     const l = e("div", { class: "seances-liste" }, s);

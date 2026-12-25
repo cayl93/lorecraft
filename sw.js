@@ -1,6 +1,6 @@
 // Service worker de Lorecraft : l'app s'ouvre même hors ligne (les données restent en ligne).
-const CACHE = "lorecraft-v56";
-const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "lorecraft-ergo.js", "lorecraft-ergo.css", "lorecraft-srd.js", "lorecraft-perso-donnees.js", "lorecraft-perso.js", "lorecraft-seance.js", "lorecraft-salle.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon.svg", "apple-touch-icon.png", "lorecraft-logo.js", "lorecraft-menu.js", "lorecraft-ui.js", "lorecraft-ux.js", "lorecraft-ux.css", "lorecraft-3d-moteur.js", "lorecraft-figurine.js", "lorecraft-figurine.css"];
+const CACHE = "lorecraft-v57";
+const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "lorecraft-ergo.js", "lorecraft-ergo.css", "lorecraft-srd.js", "lorecraft-perso-donnees.js", "lorecraft-perso.js", "lorecraft-seance.js", "lorecraft-import-audio.js", "lorecraft-salle.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon.svg", "apple-touch-icon.png", "lorecraft-logo.js", "lorecraft-menu.js", "lorecraft-ui.js", "lorecraft-ux.js", "lorecraft-ux.css", "lorecraft-3d-moteur.js", "lorecraft-figurine.js", "lorecraft-figurine.css"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(COQUILLE)).then(() => self.skipWaiting()));
@@ -13,6 +13,8 @@ self.addEventListener("fetch", e => {
   const u = new URL(r.url);
   // Données et connexion Supabase : toujours en direct.
   if (u.hostname.endsWith("supabase.co") && !u.pathname.startsWith("/storage/v1/object/public/")) return;
+  // Google Drive (import d'un enregistrement) : jamais en cache.
+  if (u.hostname === "www.googleapis.com") return;
   // YouTube (musique de la télé) : toujours en direct.
   if (/(^|\.)(youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com)$/.test(u.hostname)) return;
   const images = u.pathname.startsWith("/storage/v1/object/public/") || (u.pathname.includes("/blobs/") && !u.pathname.endsWith(".js"));
