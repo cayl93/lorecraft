@@ -5810,6 +5810,7 @@ function plateau(c0) {
   barreCoulisse(T.gel ? c : tete);
   const zoneCarte = el("div", { class: "pl-zone" }, c); // la carte en premier, les outils dessous
   const vis = bouton(tete, PL.visible ? "📡 Montré aux joueurs" : "📡 Montrer aux joueurs", () => ecrirePl({ ...PL, visible: !PL.visible }), "btn ecriture" + (PL.visible ? " or" : "")); vis.setAttribute("aria-pressed", String(!!PL.visible));
+  if (window.LC_CAM) bouton(tete, "📷 Suivi par caméra", () => LC_CAM.ouvrir(API_CAMERA), "btn ecriture").title = "Tes figurines sur la table déplacent les jetons, à l'aide d'une caméra et de marqueurs imprimés";
   blocCarteScene(c);
   const outils = el("div", { class: "barre ecriture" }, c);
   const modes = el("div", { class: "puces", role: "group", "aria-label": "Outil" }, outils);
@@ -5863,6 +5864,14 @@ function plateau(c0) {
   if (aside) mjCombat(aside);
   el("p", { class: "aide", text: "Glisse un jeton pour le déplacer ; glisse le plateau pour te déplacer ; Ctrl + molette, pincement ou boutons + et − pour zoomer (⤢ recentre). Avec le brouillard, peins les cases à révéler ou à masquer. Les joueurs ne voient ni les cases masquées ni les combattants cachés (🙈)." }, c);
 }
+// Ce que le suivi par caméra (lorecraft-camera.js) peut lire et faire sur le plateau.
+const API_CAMERA = {
+  plateau: () => PL, campagne: () => (peutEcrire ? cid : null), combattants: () => (T.combattants || []).filter(k => k.camp !== "repaire"), image: id => urlImage(id),
+  geo: { dimsPl, nbCases, centreCase, coinsHex, caseDuPoint, pasCase, estSol },
+  deplacer: l => { const { distances, glisse, ...P } = PL, jetons = { ...PL.jetons }; l.forEach(m => { jetons[m.id] = { x: m.x, y: m.y }; }); ecrirePl(avecExploration({ ...P, jetons })); },
+  remettre: jetons => ecrirePl({ ...PL, jetons }),
+  fin: () => afficher()
+};
 let reglagesOuverts = false;
 function reglagesPlateau(c) {
   const f = el("div", { class: "formulaire pl-reglages" }, c);
@@ -7389,6 +7398,7 @@ if (db) pret();
 <script src="lorecraft-salle.js"></script>
 <script src="lorecraft-3d-moteur.js"></script>
 <script src="lorecraft-figurine.js"></script>
+<script src="lorecraft-camera.js"></script>
 <script src="lorecraft-ergo.js"></script>
 <script src="lorecraft-menu.js"></script>
 <script src="lorecraft-ux.js"></script>

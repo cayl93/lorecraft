@@ -11,3 +11,5 @@ Cette application contient du contenu du System Reference Document 5.2 (« SRD 5
 Le moteur d'impression 3D (`lorecraft-3d-moteur.js`) reprend les tables de « marching cubes » de three.js (https://github.com/mrdoob/three.js), © three.js authors, licence MIT.
 
 L'import d'enregistrements utilise Mediabunny (`lorecraft-mediabunny.min.mjs`, version 1.66.8, non modifiée ; https://github.com/Vanilagy/mediabunny), © Vanilagy et contributeurs, licence MPL-2.0 (https://mozilla.org/MPL/2.0/).
+
+Le suivi par caméra utilise js-aruco2 2.0.0 (`lorecraft-aruco.js` : cv.js et aruco.js réunis, dictionnaire réduit ; https://github.com/damianofalcioni/js-aruco2), © Juan Mellado et Damiano Falcioni, licence MIT.
