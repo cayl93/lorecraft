@@ -1,6 +1,6 @@
 // Service worker de Lorecraft : l'app s'ouvre même hors ligne (les données restent en ligne).
-const CACHE = "lorecraft-v59";
-const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "lorecraft-ergo.js", "lorecraft-ergo.css", "lorecraft-srd.js", "lorecraft-perso-donnees.js", "lorecraft-perso.js", "lorecraft-seance.js", "lorecraft-import-audio.js", "lorecraft-salle.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon.svg", "apple-touch-icon.png", "lorecraft-logo.js", "lorecraft-menu.js", "lorecraft-ui.js", "lorecraft-ux.js", "lorecraft-ux.css", "lorecraft-3d-moteur.js", "lorecraft-figurine.js", "lorecraft-figurine.css", "lorecraft-camera.js", "lorecraft-camera-worker.js", "lorecraft-aruco.js", "marqueurs-lorecraft.pdf"];
+const CACHE = "lorecraft-v60";
+const COQUILLE = ["./", "index.html", "lorecraft-supabase.js", "lorecraft-ergo.js", "lorecraft-ergo.css", "lorecraft-srd.js", "lorecraft-perso-donnees.js", "lorecraft-perso.js", "lorecraft-seance.js", "lorecraft-import-audio.js", "lorecraft-salle.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon.svg", "apple-touch-icon.png", "lorecraft-logo.js", "lorecraft-menu.js", "lorecraft-ui.js", "lorecraft-ux.js", "lorecraft-ux.css", "lorecraft-3d-moteur.js", "lorecraft-figurine.js", "lorecraft-figurine.css", "lorecraft-camera.js", "lorecraft-a11y.js", "lorecraft-camera-worker.js", "lorecraft-aruco.js", "marqueurs-lorecraft.pdf"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(COQUILLE)).then(() => self.skipWaiting()));

@@ -163,13 +163,13 @@
     maison.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     h.insertBefore(maison, h.firstChild);
     const univ = h.querySelector(".univers");
-    const rb = mk("button", { type: "button", class: "lc-recherche-btn", title: "Rechercher partout (Ctrl+K)", "aria-label": "Rechercher partout" });
+    const rb = mk("button", { type: "button", class: "lc-recherche-btn", title: "Rechercher partout (Ctrl+K)" });
     rb.innerHTML = '<svg class="lc-loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="lc-rb-txt">Rechercher</span><kbd>Ctrl K</kbd>';
     rb.onclick = ouvrirRecherche;
     (univ ? univ.after.bind(univ) : h.appendChild.bind(h))(rb);
     // Menu du compte : langue, connexion MJ, liens utiles.
-    const pb = mk("button", { type: "button", class: "lc-profil", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": "Compte et réglages", title: "Compte et réglages" });
-    pb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.8 19.5c1.4-3.4 4-5 7.2-5s5.8 1.6 7.2 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="lc-profil-badge" hidden>MJ</span>';
+    const pb = mk("button", { type: "button", class: "lc-profil", "aria-haspopup": "true", "aria-expanded": "false", title: "Compte et réglages" });
+    pb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.8 19.5c1.4-3.4 4-5 7.2-5s5.8 1.6 7.2 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="lc-profil-badge" hidden>MJ</span><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">Compte et réglages</span>';
     const menu = mk("div", { class: "lc-profil-menu", hidden: true, role: "menu" });
     mk("p", { class: "lc-pm-titre", text: "Compte et réglages" }, menu);
     const zoneCompte = mk("div", { class: "lc-pm-compte" }, menu);

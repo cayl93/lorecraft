@@ -242,14 +242,14 @@ details.renom > summary::-webkit-details-marker { display: none; }
 .perso-etapes { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px; border-bottom: 1px solid var(--trait); scrollbar-width: none; border-radius: 0; background: transparent; margin: 0; border-left: 0; border-right: 0; border-top: 0; }
 .perso-etapes .puce { white-space: nowrap; flex: none; min-height: 34px; }
 .perso-etapes .puce[aria-current="step"] { background: var(--suno); color: #1a1405; border-color: var(--suno); font-weight: 700; }
-.perso-etapes .puce.discret { opacity: .5; }
+.perso-etapes .puce.discret { opacity: .8; }
 .perso-bas { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(14,17,34,.97); border-top: 1px solid var(--trait); }
 .perso-bas .btn { min-height: 44px; padding: 0 18px; }
 .perso-choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0 14px; }
 .perso-option { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--trait); background: var(--voile); color: var(--encre); cursor: pointer; min-height: 64px; font: inherit; }
 .perso-option small { color: var(--brume); font-size: 12.5px; line-height: 1.3; }
 .perso-option.choisi { border-color: var(--suno); box-shadow: 0 0 0 1px var(--suno) inset; background: color-mix(in srgb, var(--suno) 10%, var(--voile)); }
-.perso-option.discret { opacity: .5; }
+.perso-option.discret { opacity: .8; }
 .perso-champ { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--brume); }
 .perso-champ input, .perso-champ select, .perso-champ textarea, .perso-asi select { font: inherit; color: var(--encre); background: var(--voile); border: 1px solid var(--trait); border-radius: 10px; padding: 9px 10px; min-height: 42px; }
 .perso-infos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; margin: 10px 0; }
@@ -273,7 +273,7 @@ details.renom > summary::-webkit-details-marker { display: none; }
 .perso-comp { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
 .perso-comp input { width: 20px; height: 20px; flex: none; accent-color: var(--suno); }
 .perso-comp.fixe { color: var(--suno); }
-.perso-comp.discret { opacity: .45; }
+.perso-comp.discret { opacity: .8; }
 .perso-sort { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 .perso-sort input { width: 20px; height: 20px; flex: none; accent-color: var(--suno); }
 .perso-lien { background: none; border: 0; color: var(--luno); text-align: left; font: inherit; cursor: pointer; padding: 4px 0; text-decoration: underline dotted; text-underline-offset: 3px; }
@@ -390,7 +390,7 @@ body.mode-tel .lc-rec { bottom: calc(80px + env(safe-area-inset-bottom)); }
 .seance-alerte { border-left: 4px solid var(--luno); background: var(--voile2); border-radius: 0 10px 10px 0; padding: 8px 12px; margin: 8px 0; }
 .seance-alerte.attention { border-left-color: var(--suno); }
 .seance-alerte.important { border-left-color: var(--alerte); }
-.seance-alerte.vue { opacity: .55; }
+.seance-alerte.vue { opacity: .8; }
 .seance-compare { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; font-size: 14px; }
 .seance-revision q { display: block; font-style: italic; color: var(--brume); font-size: 13.5px; margin: 4px 0; }
 .seance-prop { border-top: 1px solid var(--trait); padding: 8px 0; }
@@ -550,7 +550,7 @@ html.salle-ouverte { overflow: hidden; }
 .seance-texte { white-space: normal; font-size: 13.5px; max-height: 50vh; overflow: auto; }
 .seance-ligne { padding: 2px 0; line-height: 1.45; }
 .seance-ligne time { color: var(--brume); font-size: 12px; margin-right: 6px; font-variant-numeric: tabular-nums; }
-.seance-ligne.hors { opacity: .6; }
+.seance-ligne.hors { opacity: .8; }
 .seance-qui { color: var(--suno); }
 .seance-filtres { margin: 6px 0; flex-wrap: wrap; }
 .seance-voix-ok { font-size: 12px; color: #9ccc65; }

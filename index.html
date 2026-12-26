@@ -56,7 +56,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; pad
 .univers input { background: var(--voile); border: 1px solid var(--trait); border-radius: 8px; padding: 4px 8px; width: 160px; }
 nav { display: flex; gap: 4px; background: var(--voile); border: 1px solid var(--trait); border-radius: 999px; padding: 3px; margin-left: auto; }
 nav a { padding: 6px 14px; border-radius: 999px; color: var(--brume); text-decoration: none; font-weight: 600; font-size: 14px; }
-nav .nav-groupe { align-self: center; padding: 0 2px 0 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--brume); opacity: .6; }
+nav .nav-groupe { align-self: center; padding: 0 2px 0 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--brume); }
 nav .nav-sep { width: 1px; margin: 6px 4px; background: var(--trait); }
 @media (max-width: 900px) { nav .nav-groupe { display: none; } }
 nav a[aria-current="page"] { background: var(--suno); color: #1b1606; }
@@ -70,7 +70,8 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 .puces { display: flex; flex-wrap: wrap; gap: 6px; }
 .puce { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--trait); background: transparent; cursor: pointer; font-size: 13px; }
 .puce i, .pastille { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
-.puce[aria-pressed="false"] { opacity: .4; }
+.puce[aria-pressed="false"] { color: var(--brume); } .puce[aria-pressed="false"] > i { opacity: .4; }
+.puce[aria-pressed="true"] { border-color: var(--suno); }
 .btn { border: 1px solid var(--trait); background: var(--voile2); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 14px; font-weight: 600; }
 .btn.or { background: var(--suno); color: #1b1606; border-color: var(--suno); }
 .btn.danger { color: var(--alerte); }
@@ -252,7 +253,7 @@ nav.sous-onglets { margin-left: 0; background: none; border: 0; border-bottom: 1
 .jeton.camp-allie span { background: #9ccc65; } .jeton.avec-image.camp-allie span { border-color: #9ccc65; }
 .pl-reserve .camp-allie { border-color: #9ccc65; }
 .combattant.camp-allie { border-left: 3px solid #9ccc65; }
-.combattant.hors { opacity: .5; }
+.combattant.hors { opacity: .75; }
 .combattant .init { width: 56px; text-align: center; font: 18px var(--display); padding: 4px; }
 .combattant .nom { font-weight: 600; min-width: 0; }
 .combattant .nom small { color: var(--brume); font-weight: 400; margin-left: 6px; }
@@ -311,7 +312,7 @@ aside .vignette { width: 100%; max-height: 220px; object-fit: cover; border-radi
 .statut-fil[data-statut="En cours"] { color: var(--suno); border-color: var(--suno); }
 .statut-fil[data-statut="Ouvert"] { color: var(--luno); border-color: var(--luno); }
 .statut-fil[data-statut="Résolu"] { color: #9ccc65; border-color: #9ccc65; }
-li.resolu { opacity: .6; }
+li.resolu { opacity: .8; }
 @media (max-width: 1100px) {
   .article-grille { grid-template-columns: minmax(0, 1fr); }
   .infobox { order: -1; max-width: 420px; }
@@ -341,7 +342,7 @@ li.resolu { opacity: .6; }
 .jdr-page > .pl-grand, .jdr-page > .pl-zone { max-width: none; }
 .pl-scene.pl-page { height: calc(100vh - 260px); min-height: 340px; margin-top: 4px; }
 .pl-zone { margin-bottom: 10px; }
-.pl-reserve .puce.place { opacity: .6; }
+.pl-reserve .puce.place { opacity: .85; }
 .pl-lumiere { position: absolute; display: grid; place-items: center; pointer-events: none; filter: drop-shadow(0 0 6px #ffd27a); }
 .pl-visions { gap: 10px; flex-wrap: wrap; margin: 4px 0; }
 .pl-suivi { position: sticky; top: 0; max-height: calc(100vh - 120px); overflow-y: auto; padding: 10px 12px; border: 1px solid var(--trait); border-radius: 10px; background: rgba(10, 13, 28, .6); }
@@ -385,7 +386,7 @@ li.resolu { opacity: .6; }
 .mj-quete select { max-width: 120px; }
 .badge.q-cours, select.q-cours { color: #ffd54f; }
 .badge.q-resolue { color: #9ccc65; }
-.badge.q-abandon { opacity: .6; }
+.badge.q-abandon { opacity: .85; }
 .vj-savoir { margin-top: 16px; }
 .tele-savoir { position: fixed; inset: 0; overflow: auto; padding: 4vh 4vw; background: #0b0c18; color: #eee; }
 .tele-savoir h1 { font-size: clamp(28px, 4vw, 54px); margin: 0 0 3vh; }
@@ -524,7 +525,7 @@ body.mode-joueurs header, body.mode-joueurs .outils { display: none !important; 
 #joueurs { flex-direction: column; overflow: auto; padding: 16px clamp(16px, 3vw, 40px) 40px; }
 .vj-haut { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .vj-titre { font: 18px var(--display); color: var(--brume); margin-right: auto; }
-.vj-ctl { display: flex; gap: 6px; opacity: .45; }
+.vj-ctl { display: flex; gap: 6px; opacity: .85; }
 .vj-ctl:hover, .vj-ctl:focus-within { opacity: 1; }
 .vj-grille { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 380px); gap: 28px; align-items: start; }
 .vj-scene h1 { font: clamp(30px, 4vw, 52px)/1.1 var(--display); margin: 0 0 16px; text-wrap: balance; }
@@ -671,8 +672,8 @@ nav.tel-nav { margin: 0; border-radius: 0; border: 0; border-top: 1px solid var(
 .mj-grille.init-replie { grid-template-columns: minmax(340px, 1.6fr) 38px minmax(280px, 1fr); }
 .mj-grille.init-replie > #mj-combat { padding: 0; overflow: hidden; }
 #mj-combat { position: relative; }
-.mj-init-replier { position: absolute; top: 50%; left: 0; transform: translateY(-50%); z-index: 3; width: 14px; height: 56px; padding: 0; border-radius: 0 8px 8px 0; border-left: 0 !important; opacity: .75; border: 1px solid var(--bord, #3a3550); background: rgba(20,18,32,.9); color: #f3dc98; cursor: pointer; font-size: 11px; line-height: 1; }
-.mj-init-replier:hover { opacity: 1; width: 18px; }
+.mj-init-replier { position: absolute; top: 50%; left: 0; transform: translateY(-50%); z-index: 3; width: 24px; height: 56px; padding: 0; border-radius: 0 8px 8px 0; border-left: 0 !important; opacity: .75; border: 1px solid var(--bord, #3a3550); background: rgba(20,18,32,.9); color: #f3dc98; cursor: pointer; font-size: 11px; line-height: 1; }
+.mj-init-replier:hover { opacity: 1; }
 .pl-appels { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .mj-init-bande { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0; border: 0; border-radius: inherit; background: transparent; color: #f3dc98; cursor: pointer; font: 600 14px var(--body); }
 .mj-init-bande:hover { background: rgba(243,220,152,.08); }
@@ -750,7 +751,7 @@ nav.tel-nav { margin: 0; border-radius: 0; border: 0; border-top: 1px solid var(
 .gen-fiche dt:first-child + dd { grid-column: 1 / -1; margin: -4px 0 4px; color: var(--brume); font-style: italic; }
 .gen-fiche dd { margin: 0; }
 .gen-tirage { margin: 0; padding: 6px 10px; background: var(--voile2); border-radius: 8px; }
-.gen-tirage.ancien { opacity: .55; background: none; padding: 2px 10px; font-size: 14px; }
+.gen-tirage.ancien { opacity: .8; background: none; padding: 2px 10px; font-size: 14px; }
 /* Inventaire */
 .bourse { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .piece { display: grid; gap: 4px; font-size: 13px; color: var(--brume); }
@@ -832,7 +833,7 @@ textarea.manuscrit:focus-visible { outline: none; }
 .version-texte { max-height: 220px; overflow: auto; font-size: 14px; border-left: 2px solid var(--trait); padding-left: 10px; margin: 6px 0; }
 body.concentration header, body.concentration .outils, body.concentration .roman-barre, body.concentration #roman .sous-onglets { display: none !important; }
 body.concentration .ecrire-grille { grid-template-columns: minmax(0, 1fr); }
-body.concentration .barre-ecriture { opacity: .35; transition: opacity .3s; }
+body.concentration .barre-ecriture { opacity: .75; transition: opacity .3s; }
 body.concentration .barre-ecriture:hover, body.concentration .barre-ecriture:focus-within { opacity: 1; }
 .table-fils { overflow-x: auto; border: 1px solid var(--trait); border-radius: 10px; }
 .table-fils table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
@@ -912,7 +913,7 @@ body.concentration .barre-ecriture:hover, body.concentration .barre-ecriture:foc
     <div class="page" id="page"></div>
   </section>
   <section class="vue" id="graphe" aria-label="Graphe des liens">
-    <svg id="svg" role="img" aria-label="Graphe des articles et de leurs liens"><g id="monde"><g id="liens-g"></g><g id="noeuds-g"></g></g></svg>
+    <svg id="svg" role="group" aria-label="Graphe des articles et de leurs liens"><g id="monde"><g id="liens-g"></g><g id="noeuds-g"></g></g></svg>
     <p class="astuce">Touche un concept pour voir ses liens. Glisse pour te déplacer, pince ou molette pour zoomer.</p>
     <div class="zoom">
       <button id="zplus" aria-label="Zoomer">+</button>
@@ -1537,7 +1538,7 @@ $("#recherche-wiki").addEventListener("input", e => { filtreWiki = e.target.valu
 // Aide repliée derrière un « i » : présente pour qui la cherche, discrète ensuite.
 function aideRepliable(parent, texte) {
   const d = el("details", { class: "aide-info" }, parent);
-  el("summary", { text: "ⓘ Aide", "aria-label": "Afficher l'aide" }, d);
+  el("summary", { text: "ⓘ Aide" }, d);
   el("p", { class: "aide", text: texte }, d);
   return d;
 }
@@ -4325,7 +4326,7 @@ function tableInit(c, ecran) {
     if (k.id === T.actif) el("small", { text: "· à son tour", style: "color:var(--suno)" }, nm);
     if (k.cache) el("small", { text: "· caché aux joueurs" }, nm);
     const ca2 = bouton(nm, k.cache ? "🙈" : "👁", () => majC(k.id, { cache: !k.cache }), "btn mini ecriture"); ca2.setAttribute("aria-label", (k.cache ? "Révéler aux joueurs : " : "Cacher aux joueurs : ") + k.nom); ca2.title = k.cache ? "Caché aux joueurs" : "Visible des joueurs"; ca2.style.marginLeft = "8px";
-    if (k.camp === "ennemi" || k.camp === "allie") { const autre = k.camp === "ennemi" ? "allie" : "ennemi"; const bc = bouton(nm, k.camp === "ennemi" ? "Ennemi" : "Allié", () => { majC(k.id, { camp: autre }); etat(k.nom + (autre === "allie" ? " est maintenant un allié" : " est maintenant un ennemi")); }, "btn mini ecriture bascule-camp camp-" + k.camp); bc.title = autre === "allie" ? "Passer dans le camp des alliés" : "Passer dans le camp des ennemis"; bc.setAttribute("aria-label", k.nom + " : " + bc.title); }
+    if (k.camp === "ennemi" || k.camp === "allie") { const autre = k.camp === "ennemi" ? "allie" : "ennemi"; const bc = bouton(nm, k.camp === "ennemi" ? "Ennemi" : "Allié", () => { majC(k.id, { camp: autre }); etat(k.nom + (autre === "allie" ? " est maintenant un allié" : " est maintenant un ennemi")); }, "btn mini ecriture bascule-camp camp-" + k.camp); bc.title = autre === "allie" ? "Passer dans le camp des alliés" : "Passer dans le camp des ennemis"; bc.setAttribute("aria-label", bc.textContent + " : " + k.nom + ". " + bc.title); }
     const x = bouton(row, "×", () => {
       const reste = sansOrphelins(cs.filter(z => z.id !== k.id)); let actif = T.actif;
       if (actif === k.id) { const i = cs.findIndex(z => z.id === k.id); actif = reste.length ? reste[i % reste.length].id : null; }
@@ -5694,6 +5695,20 @@ function plateauScene(parent, mj, cleVue) {
     if (mj && peutEcrire && modePl === "dessin") { const w = mondeDe(ev), pa2 = document.createElementNS(NSV, "path"); pa2.setAttribute("stroke", COULEUR_DESSIN); pa2.setAttribute("stroke-width", epais); gd.appendChild(pa2); geste = { type: "dessin", pts: [[Math.round(w.x), Math.round(w.y)]], el: pa2 }; pa2.setAttribute("d", cheminDe(geste.pts)); return; }
     if (mj && peutEcrire && (modePl === "mesure" || modePl === "zone")) { const w = mondeDe(ev), c0 = caseDuPoint(p, w.x, w.y), a = modePl === "zone" && FORME_ZONE !== "cercle" ? w : centreCase(p, c0.x, c0.y); geste = { type: "trace", t: { type: modePl === "mesure" ? "mesure" : FORME_ZONE, a: { x: a.x, y: a.y }, b: { x: a.x, y: a.y } } }; p.trace = geste.t; dessinerTrace(gt, p, p.trace); return; }
     geste = { type: "pan", x0: ev.clientX, y0: ev.clientY, vx: v.x, vy: v.y, bouge: false };
+  });
+  // Au clavier : les flèches déplacent le jeton choisi (ou la vue), + et − zooment. Même geste possible sans glisser.
+  scene.tabIndex = 0; scene.setAttribute("role", "group");
+  scene.setAttribute("aria-label", mj && peutEcrire ? "Plateau de combat. Choisis un combattant dans la liste, puis déplace-le avec les flèches. Sans choix, les flèches déplacent la vue ; + et − zooment." : "Plateau de combat. Les flèches déplacent la vue ; + et − zooment.");
+  scene.addEventListener("keydown", ev => {
+    if (ev.target !== scene || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === "+" || ev.key === "=" || ev.key === "-") { ev.preventDefault(); zoomer(ev.key === "-" ? .8 : 1.25, scene.clientWidth / 2, scene.clientHeight / 2); return; }
+    const f = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key]; if (!f) return; ev.preventDefault();
+    const id = mj && peutEcrire && choixPl;
+    if (!id) { v.auto = false; v.x -= f[0] * 60; v.y -= f[1] * 60; appliquer(); return; }
+    const lib = PL.libres.find(l => l.id === id), q = PL.jetons[id] || lib, k = lib || (T.combattants || []).find(c => c.id === id);
+    placer(id, q ? { x: q.x + f[0], y: q.y + f[1] } : { x: 0, y: 0 }); choixPl = id; afficher();
+    const n = PL.jetons[id] || PL.libres.find(l => l.id === id); filePl.then(() => etat(`${k ? k.nom : "Jeton"} : colonne ${n.x + 1}, rangée ${n.y + 1}`));
+    const s2 = racine.querySelector(".pl-scene.pl-page") || racine.querySelector(".pl-scene"); if (s2) s2.focus({ preventScroll: true });
   });
   const mondeDe = ev => { const r = scene.getBoundingClientRect(); return { x: (ev.clientX - r.left - v.x) / v.s, y: (ev.clientY - r.top - v.y) / v.s }; };
   const rayonP = () => PINCEAU === "2" ? 1 : PINCEAU === "3" ? 2 : 0;
@@ -7402,5 +7417,6 @@ if (db) pret();
 <script src="lorecraft-ergo.js"></script>
 <script src="lorecraft-menu.js"></script>
 <script src="lorecraft-ux.js"></script>
+<script src="lorecraft-a11y.js"></script>
 </body>
 </html>

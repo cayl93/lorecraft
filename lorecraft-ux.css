@@ -119,13 +119,13 @@ body > header { position: relative; }
 .lc-options-liens { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #liens-g line.implicite { stroke-dasharray: 4 4; opacity: .55; }
 .lc-orphelins li { align-items: flex-start; }
-.lc-orphelins li.relie { opacity: .55; }
+.lc-orphelins li.relie { opacity: .8; }
 
 /* ---------- chronologie ---------- */
 #outils-chrono:not(.lignes-ouvertes) #filtres-lignes { display: none; }
 #outils-chrono.lignes-ouvertes #filtres-lignes { flex-basis: 100%; order: 10; }
 .grille.en-liste { max-width: 860px; margin: 0 auto; }
-.grille.en-liste .tete.vide { opacity: .55; position: static; background: none; font-size: 15px; padding-top: 6px; padding-bottom: 6px; }
+.grille.en-liste .tete.vide { opacity: .85; position: static; background: none; font-size: 15px; padding-top: 6px; padding-bottom: 6px; }
 .grille.en-liste .cellule { display: flex; flex-direction: column; gap: 6px; padding-bottom: 16px; }
 
 /* ---------- roman : glisser-déposer ---------- */

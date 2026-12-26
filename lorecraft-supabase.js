@@ -383,7 +383,7 @@
 
   const style = document.createElement("style");
   style.textContent = `.lc-mj{margin-left:6px;font-size:12px}
-.lc-flottant{position:fixed;right:10px;bottom:10px;z-index:50;opacity:.55}.lc-flottant:hover,.lc-flottant:focus-visible{opacity:1}
+.lc-flottant{position:fixed;right:10px;bottom:10px;z-index:50;opacity:.9}.lc-flottant:hover,.lc-flottant:focus-visible{opacity:1}
 .lc-import{position:fixed;inset:0;background:rgba(5,7,15,.75);display:grid;place-items:center;z-index:9999;padding:16px}
 .lc-boite{background:var(--voile,#161b33);border:1px solid var(--trait,#2b3256);border-radius:12px;padding:20px;max-width:440px;width:100%;display:grid;gap:8px}
 .lc-boite h2{margin:0;font-family:var(--display,serif)}.lc-boite p{margin:4px 0}.lc-etat{color:var(--suno,#e9b949);min-height:1.4em}`;

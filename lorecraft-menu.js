@@ -25,7 +25,7 @@ nav.ouvert .lc-hamburger .lc-ham-ic i:nth-child(1) { top: 6px; transform: rotate
 nav.ouvert .lc-hamburger .lc-ham-ic i:nth-child(2) { opacity: 0; }
 nav.ouvert .lc-hamburger .lc-ham-ic i:nth-child(3) { top: 6px; transform: rotate(-45deg); }
 .lc-hamburger .lc-ham-lib { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--suno, #e9b949); }
-.lc-hamburger .lc-ham-nb { font-size: 12px; opacity: .65; font-weight: 500; }
+.lc-hamburger .lc-ham-nb { font-size: 12px; opacity: .9; font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .lc-hamburger .lc-ham-ic i { transition: none; } }`;
   document.head.appendChild(style);
 
@@ -85,7 +85,7 @@ nav.ouvert .lc-hamburger .lc-ham-ic i:nth-child(3) { top: 6px; transform: rotate
     nav.dataset.lcMenu = "1";
     const h = document.createElement("button");
     h.type = "button"; h.className = "lc-hamburger"; h.setAttribute("aria-expanded", "false");
-    h.setAttribute("aria-label", "Menu des sections");
+    h.title = "Menu des sections";
     h.innerHTML = '<span class="lc-ham-ic" aria-hidden="true"><i></i><i></i><i></i></span><span class="lc-ham-txt"><span class="lc-ham-lib"></span><span class="lc-ham-nb"></span></span>';
     h.addEventListener("click", ev => { ev.stopPropagation(); const o = nav.classList.toggle("ouvert"); h.setAttribute("aria-expanded", String(o)); if (o) { const a = nav.querySelector(':scope > [aria-current="page"]') || items(nav)[0]; a && a.focus({ preventScroll: true }); } });
     nav.prepend(h);
