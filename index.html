@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="lorecraft-ergo.css">
 <link rel="stylesheet" href="lorecraft-ux.css">
 <link rel="stylesheet" href="lorecraft-figurine.css">
+<link rel="stylesheet" href="lorecraft-ville.css">
 <title>Lorecraft</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -908,6 +909,7 @@ body.concentration .barre-ecriture:hover, body.concentration .barre-ecriture:foc
     <div class="sommaire" id="sommaire" data-ferme="true">
       <input type="search" id="recherche-wiki" placeholder="Chercher un article" aria-label="Chercher un article">
       <button class="btn ecriture" id="nouvel-article">+ Nouvel article</button>
+      <button class="btn ecriture" id="nouvelle-ville">+ Nouvelle ville</button>
       <div id="liste-articles"></div>
     </div>
     <div class="page" id="page"></div>
@@ -1623,6 +1625,8 @@ function pageArticle(id, edition) {
   const mp = el("div", { class: "menu-plus-liste" }, plus);
   const bh = el("button", { class: "btn ecriture", text: "Historique" }, mp); bh.onclick = () => pageHistorique(id);
   if (a.cat === "personnages" && window.LC_FIG) LC_FIG.bouton(mp, a);
+  if (window.LC_VILLE) LC_VILLE.bouton(mp, a);
+  if (window.LC_ATELIERS) LC_ATELIERS.boutons(mp, a);
   basculeLecteur(mp);
   enrichirArticle(a, p);
   const grille = el("div", { class: "article-grille" }, p);
@@ -1631,6 +1635,8 @@ function pageArticle(id, edition) {
   if (a.resume) el("div", { class: "corps resume", html: md(a.resume) }, colonne);
   if (a.corps) el("div", { class: "corps", html: md(a.corps) }, colonne);
   notesMJ(id, colonne);
+  if (window.LC_VILLE) LC_VILLE.section(id, colonne);
+  if (window.LC_ATELIERS) LC_ATELIERS.section(id, colonne);
 
   const vs = voisinsDe(id);
   el("h2", { text: `Liens (${vs.length})` }, p);
@@ -5230,6 +5236,14 @@ function generateurs(c) {
     [["Ambiance", t.ambiance], ["Spécialité", t.specialite], ["Clientèle", t.clientele], ["Tenancier", t.tenancier], ["Rumeurs", (t.rumeurs || []).join(" · ")]].forEach(([k, v]) => { if (v) { el("dt", { text: k }, dl); el("dd", { text: v }, dl); } });
     bouton(ct, "Noter au journal", () => noterJournal(`Taverne : ${t.nom} (${t.ambiance})`), "btn mini ecriture");
   }
+  // ateliers : ville, pègre, mer, conflit, magie
+  if (window.LC_VILLE && peutEcrire) {
+    const cv = carteGen(g, "Ateliers");
+    el("p", { class: "aide", text: "Des fiches guidées, à la main ou avec Claude ou Gemini. Tes secrets restent privés." }, cv);
+    const rv = el("div", { class: "rangee" }, cv);
+    bouton(rv, "🏙 Ville", () => LC_VILLE.ouvrir(), "btn");
+    if (window.LC_ATELIERS) LC_ATELIERS.liste.forEach(([k, ic, t]) => bouton(rv, ic + " " + t, () => LC_ATELIERS.nouveau(k), "btn"));
+  }
   // butin
   const cb = carteGen(g, "Butin");
   const rb = el("div", { class: "rangee" }, cb);
@@ -7414,6 +7428,8 @@ if (db) pret();
 <script src="lorecraft-3d-moteur.js"></script>
 <script src="lorecraft-figurine.js"></script>
 <script src="lorecraft-camera.js"></script>
+<script src="lorecraft-ville.js"></script>
+<script src="lorecraft-ateliers.js"></script>
 <script src="lorecraft-ergo.js"></script>
 <script src="lorecraft-menu.js"></script>
 <script src="lorecraft-ux.js"></script>

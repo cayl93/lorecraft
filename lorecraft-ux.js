@@ -53,6 +53,8 @@
     (g("UNIVERS") || []).forEach(u => { if (u.id !== g("uid")) add("page", "Changer d'univers : " + u.nom, "Univers", () => { const s = $("#choix-univers"); s.value = u.id; s.dispatchEvent(new Event("change", { bubbles: true })); aller("#accueil"); }); });
     if (ecrit()) {
       add("action", "Nouvel article", "Wiki", () => { aller("#wiki"); setTimeout(() => { const b = $("#nouvel-article"); if (b) b.click(); }, 60); });
+      if (window.LC_VILLE) add("action", "Nouvelle ville", "Wiki", () => LC_VILLE.ouvrir());
+      if (window.LC_ATELIERS) LC_ATELIERS.liste.forEach(([k, , t]) => add("action", "Atelier : " + t.toLowerCase(), "Wiki", () => LC_ATELIERS.nouveau(k)));
       add("action", "Nouvel événement", "Chronologie", () => { aller("#chronologie"); setTimeout(() => { const b = $("#nouvel-evt"); if (b) b.click(); }, 60); });
       if (window.JDR && JDR.nouveau) [["scene", "Nouvelle scène"], ["pnj", "Nouveau PNJ ou monstre"], ["rencontre", "Nouvelle rencontre"], ["quete", "Nouvelle quête"]].forEach(([t, lab]) => add("action", lab, "Jeu de rôle", () => JDR.nouveau(t)));
     }
